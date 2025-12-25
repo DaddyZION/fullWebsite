@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Playground - Interactive Machine Learning Demos</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --panel: #12121a;
+            --card: #1a1a25;
+            --border: #2a2a3a;
+            --accent: #00ff88;
+            --accent2: #00d4ff;
+            --accent3: #8b5cf6;
+            --text: #e2e8f0;
+            --text-dim: #94a3b8;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+
+        /* NAVIGATION */
+        nav {
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            padding: 15px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: 2px;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 30px;
+            list-style: none;
+        }
+
+        .nav-links a {
+            color: var(--text-dim);
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.3s;
+            font-size: 0.95rem;
+        }
+
+        .nav-links a:hover {
+            color: var(--accent);
+        }
+
+        /* HERO SECTION */
+        .hero {
+            padding: 80px 40px;
+            text-align: center;
+            background: radial-gradient(ellipse at top, rgba(0, 255, 136, 0.05) 0%, transparent 50%),
+                        radial-gradient(ellipse at bottom, rgba(0, 212, 255, 0.05) 0%, transparent 50%);
+        }
+
+        .hero h1 {
+            font-size: 3.5rem;
+            font-weight: 900;
+            margin-bottom: 20px;
+            background: linear-gradient(135deg, #fff, var(--accent), var(--accent2));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero p {
+            font-size: 1.25rem;
+            color: var(--text-dim);
+            max-width: 600px;
+            margin: 0 auto 40px;
+            line-height: 1.6;
+        }
+
+        .hero-badge {
+            display: inline-block;
+            padding: 8px 20px;
+            background: rgba(0, 255, 136, 0.1);
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            border-radius: 50px;
+            color: var(--accent);
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 30px;
+        }
+
+        /* CATEGORIES */
+        .section-title {
+            text-align: center;
+            padding: 60px 40px 30px;
+        }
+
+        .section-title h2 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            color: var(--text);
+        }
+
+        .section-title p {
+            color: var(--text-dim);
+        }
+
+        /* CARDS GRID */
+        .demos-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 25px;
+            padding: 20px 40px 60px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .demo-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 30px;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            color: inherit;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .demo-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--card-accent, var(--accent)), transparent);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .demo-card:hover {
+            transform: translateY(-5px);
+            border-color: var(--card-accent, var(--accent));
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4),
+                        0 0 40px rgba(0, 255, 136, 0.1);
+        }
+
+        .demo-card:hover::before {
+            opacity: 1;
+        }
+
+        .card-icon {
+            font-size: 2.5rem;
+            margin-bottom: 15px;
+        }
+
+        .card-category {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--card-accent, var(--accent));
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        .demo-card h3 {
+            font-size: 1.4rem;
+            margin-bottom: 10px;
+            color: var(--text);
+        }
+
+        .demo-card p {
+            color: var(--text-dim);
+            font-size: 0.95rem;
+            line-height: 1.5;
+            flex: 1;
+        }
+
+        .card-arrow {
+            margin-top: 20px;
+            color: var(--card-accent, var(--accent));
+            font-size: 1.5rem;
+            opacity: 0;
+            transform: translateX(-10px);
+            transition: all 0.3s;
+        }
+
+        .demo-card:hover .card-arrow {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        /* Card accent colors */
+        .demo-card.rl { --card-accent: #00ff88; }
+        .demo-card.nn { --card-accent: #00d4ff; }
+        .demo-card.dl { --card-accent: #8b5cf6; }
+        .demo-card.ml { --card-accent: #f59e0b; }
+
+        /* FOOTER */
+        footer {
+            background: var(--panel);
+            border-top: 1px solid var(--border);
+            padding: 40px;
+            text-align: center;
+            color: var(--text-dim);
+        }
+
+        footer p {
+            font-size: 0.9rem;
+        }
+
+        /* MOBILE RESPONSIVE */
+        @media (max-width: 768px) {
+            nav {
+                padding: 15px 20px;
+                flex-direction: column;
+                gap: 15px;
+            }
+
+            .nav-links {
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 15px;
+            }
+
+            .hero h1 {
+                font-size: 2rem;
+            }
+
+            .demos-grid {
+                padding: 20px;
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <nav>
+        <div class="logo">AI PLAYGROUND</div>
+        <ul class="nav-links">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="#rl">Reinforcement Learning</a></li>
+            <li><a href="#nn">Neural Networks</a></li>
+            <li><a href="#ml">Machine Learning</a></li>
+            <li><a href="#kids">Kids Games</a></li>
+        </ul>
+    </nav>
+
+    <section class="hero">
+        <div class="hero-badge">🧠 Interactive AI Visualizations</div>
+        <h1>Learn AI by Building</h1>
+        <p>Explore interactive demos that visualize machine learning concepts. Watch neural networks learn, train AI agents, and understand the math behind AI.</p>
+    </section>
+
+    <section id="rl">
+        <div class="section-title">
+            <h2>🎮 Reinforcement Learning</h2>
+            <p>Watch AI agents learn through trial and error</p>
+        </div>
+        <div class="demos-grid">
+            <a href="pong.html" class="demo-card rl">
+                <div class="card-icon">🏓</div>
+                <div class="card-category">RL / Neural Evolution</div>
+                <h3>Pong AI: Zero to Hero</h3>
+                <p>Train an AI to master Pong using genetic algorithms and neural networks. Watch generations evolve from random moves to unbeatable gameplay.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="flappy_ai.html" class="demo-card rl">
+                <div class="card-icon">🐦</div>
+                <div class="card-category">RL / Neuroevolution</div>
+                <h3>Flappy AI: Zero to Hero</h3>
+                <p>Evolve a population of birds that learn to navigate obstacles. See natural selection in action as the best performers survive and reproduce.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="breakout_ai.html" class="demo-card rl">
+                <div class="card-icon">🧱</div>
+                <div class="card-category">RL / Neural Evolution</div>
+                <h3>Breakout AI: Zero to Hero</h3>
+                <p>Watch an AI learn to play Breakout. The neural network evolves strategies to clear bricks efficiently through evolutionary optimization.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="RL%20vis.html" class="demo-card rl">
+                <div class="card-icon">🗺️</div>
+                <div class="card-category">RL / Q-Learning</div>
+                <h3>Q-Learning Studio</h3>
+                <p>Visualize Q-Learning in a grid world. Draw walls, set rewards, and watch an agent learn optimal paths through value iteration.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="rlmazev4.html" class="demo-card rl">
+                <div class="card-icon">🧪</div>
+                <div class="card-category">RL / Anti-Backtracking</div>
+                <h3>Q-Lab v4: Smart Navigation</h3>
+                <p>Advanced Q-Learning with anti-backtracking! The AI learns to avoid revisiting cells, tracks path efficiency, and uses breadcrumb trails to find optimal routes.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="danger_zone.html" class="demo-card rl">
+                <div class="card-icon">🔥</div>
+                <div class="card-category">RL / Hazard Avoidance</div>
+                <h3>Danger Zone</h3>
+                <p>Navigate through a hazardous environment! The AI learns to avoid deadly lava tiles while finding the safest path to the goal.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="portal_maze.html" class="demo-card dl">
+                <div class="card-icon">🌀</div>
+                <div class="card-category">RL / Multi-Dimensional</div>
+                <h3>Portal Maze: Teleport Learning</h3>
+                <p>Multi-layer maze with portals! The AI learns to use teleporters strategically across 3 dimensions to find the shortest path to the goal.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="snake_rl.html" class="demo-card rl">
+                <div class="card-icon">🐍</div>
+                <div class="card-category">RL / Deep Q-Learning</div>
+                <h3>Snake AI: Q-Learning</h3>
+                <p>Watch an AI learn to play Snake using Q-Learning. The agent learns danger avoidance, food seeking, and efficient navigation through trial and error.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="snake_dqn.html" class="demo-card rl">
+                <div class="card-icon">🧠</div>
+                <div class="card-category">RL / DQN + Flood Fill</div>
+                <h3>Advanced Snake: Learns to Survive</h3>
+                <p>Deep Q-Learning with flood-fill trap detection. The AI learns to avoid trapping itself using 16 state features including reachable space analysis!</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="snake_perfect.html" class="demo-card rl">
+                <div class="card-icon">🏆</div>
+                <div class="card-category">Algorithms / Hamiltonian</div>
+                <h3>Perfect Snake: 100% Win Rate</h3>
+                <p>The ultimate Snake AI using Hamiltonian cycles with A* shortcuts. Mathematically guaranteed to never trap itself - watch it fill the entire grid!</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="cartpole_rl.html" class="demo-card rl">
+                <div class="card-icon">⚖️</div>
+                <div class="card-category">RL / Classic Control</div>
+                <h3>Cart Pole: Balance AI</h3>
+                <p>The classic RL benchmark! Watch an AI learn to balance an unstable pole on a moving cart. A perfect demonstration of control through reinforcement learning.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="lunar_lander.html" class="demo-card dl">
+                <div class="card-icon">🚀</div>
+                <div class="card-category">Deep RL / State-of-the-Art</div>
+                <h3>Lunar Lander: Deep RL</h3>
+                <p>Cutting-edge techniques: Dueling DQN, Prioritized Experience Replay, Double Q-Learning, and Target Networks. Watch the AI master rocket landing!</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="danger_zone.html" class="demo-card rl">
+                <div class="card-icon">⚠️</div>
+                <div class="card-category">RL / Avoidance Learning</div>
+                <h3>Danger Zone Navigator</h3>
+                <p>Watch the AI learn what NOT to do! Discover hidden traps through death and build a mental map of dangers. See negative reinforcement in action.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/gravity_slingshot.html" class="demo-card rl">
+                <div class="card-icon">🛸</div>
+                <div class="card-category">RL / Physics Simulation</div>
+                <h3>Gravity Slingshot</h3>
+                <p>A spacecraft learns to navigate through planetary gravity wells to reach its goal. Watch Q-learning adapt to complex physics in real-time!</p>
+                <div class="card-arrow">→</div>
+            </a>
+        </div>
+    </section>
+
+    <section id="nn">
+        <div class="section-title">
+            <h2>🧠 Neural Networks</h2>
+            <p>Visualize how neural networks think and learn</p>
+        </div>
+        <div class="demos-grid">
+            <a href="NN%20visualiser.html" class="demo-card nn">
+                <div class="card-icon">🔮</div>
+                <div class="card-category">Deep Learning / ADAM</div>
+                <h3>Neural Net Visualizer</h3>
+                <p>Watch a neural network learn to classify complex patterns like spirals and XOR. See the decision boundary form in real-time with ADAM optimizer.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="digit_brain.html" class="demo-card nn">
+                <div class="card-icon">✍️</div>
+                <div class="card-category">Deep Learning / Recognition</div>
+                <h3>Digit Brain: Handwriting AI</h3>
+                <p>Train your own digit recognition neural network! Draw numbers, save training samples, and watch the network learn from YOUR handwriting with live activation visualization.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="compre.html" class="demo-card nn">
+                <div class="card-icon">🎵</div>
+                <div class="card-category">Deep Learning / Math</div>
+                <h3>Neural Symphony</h3>
+                <p>The Math Orchestrator - visualize the complete forward and backward pass through a neural network with matrix operations exposed.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="imag.html" class="demo-card dl">
+                <div class="card-icon">🖼️</div>
+                <div class="card-category">Classification / Custom</div>
+                <h3>Teach-a-Bot</h3>
+                <p>Train your own image classifier! Draw examples for different classes and watch the neural network learn to recognize your custom patterns.</p>
+                <div class="card-arrow">→</div>
+            </a>
+        </div>
+    </section>
+
+    <section id="ml">
+        <div class="section-title">
+            <h2>📊 Machine Learning Fundamentals</h2>
+            <p>Master the core concepts of machine learning</p>
+        </div>
+        <div class="demos-grid">
+            <a href="gradient.html" class="demo-card ml">
+                <div class="card-icon">📉</div>
+                <div class="card-category">Optimization / Math</div>
+                <h3>Gradient Descent</h3>
+                <p>Visualize how gradient descent finds optimal parameters. See the learning rate affect convergence on a 3D loss surface.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="polyreg.html" class="demo-card ml">
+                <div class="card-icon">📈</div>
+                <div class="card-category">Regression / Bias-Variance</div>
+                <h3>Bias-Variance Playground</h3>
+                <p>Explore the bias-variance tradeoff with polynomial regression. See how model complexity affects underfitting and overfitting.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="combine.html" class="demo-card ml">
+                <div class="card-icon">🔗</div>
+                <div class="card-category">Ensemble / Multi-Model</div>
+                <h3>Model Combiner</h3>
+                <p>Combine multiple machine learning models and visualize how ensemble methods work together to improve predictions.</p>
+                <div class="card-arrow">→</div>
+            </a>
+        </div>
+    </section>
+
+    <section id="kids">
+        <div class="section-title">
+            <h2>🎮 Kids Games</h2>
+            <p>Fun interactive games for all ages</p>
+        </div>
+        <div class="demos-grid">
+            <a href="kidgames/gameforkids.html" class="demo-card" style="--card-accent: #ff6b9d;">
+                <div class="card-icon">🎪</div>
+                <div class="card-category">Fun / Collection</div>
+                <h3>Games Hub</h3>
+                <p>A collection of fun interactive games designed for kids. Jump in and explore!</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/astrobounce.html" class="demo-card" style="--card-accent: #9d4edd;">
+                <div class="card-icon">🚀</div>
+                <div class="card-category">Fun / Arcade</div>
+                <h3>Astro Bounce</h3>
+                <p>Bounce through space in this exciting arcade adventure! Navigate your astronaut through cosmic obstacles.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/candyeater.html" class="demo-card" style="--card-accent: #f72585;">
+                <div class="card-icon">🍬</div>
+                <div class="card-category">Fun / Collection</div>
+                <h3>Candy Eater</h3>
+                <p>Collect delicious candies in this sweet and colorful game. How many can you eat?</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/glowcatch.html" class="demo-card" style="--card-accent: #4cc9f0;">
+                <div class="card-icon">✨</div>
+                <div class="card-category">Fun / Reflex</div>
+                <h3>Glow Catch</h3>
+                <p>Catch the glowing orbs as they appear! Test your reflexes in this luminous challenge.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/jetpack.html" class="demo-card" style="--card-accent: #ff9f1c;">
+                <div class="card-icon">🎒</div>
+                <div class="card-category">Fun / Flying</div>
+                <h3>Jetpack Adventure</h3>
+                <p>Strap on your jetpack and fly through obstacles! How far can you go?</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/musicalsandbox.html" class="demo-card" style="--card-accent: #7209b7;">
+                <div class="card-icon">🎵</div>
+                <div class="card-category">Fun / Creative</div>
+                <h3>Musical Sandbox</h3>
+                <p>Create your own music in this interactive sound playground. Mix beats and melodies!</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/ninjafruitsmash.html" class="demo-card" style="--card-accent: #06d6a0;">
+                <div class="card-icon">🥷</div>
+                <div class="card-category">Fun / Action</div>
+                <h3>Ninja Fruit Smash</h3>
+                <p>Slice fruits like a ninja! Swipe and slash your way to high scores in this fruity action game.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/painttheuniverse.html" class="demo-card" style="--card-accent: #560bad;">
+                <div class="card-icon">🎨</div>
+                <div class="card-category">Fun / Creative</div>
+                <h3>Paint the Universe</h3>
+                <p>Create cosmic art by painting stars, nebulas, and galaxies. Express your creativity in space!</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/sugarrush.html" class="demo-card" style="--card-accent: #f94144;">
+                <div class="card-icon">🍭</div>
+                <div class="card-category">Fun / Racing</div>
+                <h3>Sugar Rush</h3>
+                <p>Race through a candy wonderland! Collect sweets and avoid obstacles in this sugary adventure.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/turbodig.html" class="demo-card" style="--card-accent: #90be6d;">
+                <div class="card-icon">⛏️</div>
+                <div class="card-category">Fun / Mining</div>
+                <h3>Turbo Dig</h3>
+                <p>Dig deep underground to find treasures! Collect gems and minerals in this mining adventure.</p>
+                <div class="card-arrow">→</div>
+            </a>
+            <a href="kidgames/universeeater.html" class="demo-card" style="--card-accent: #480ca8;">
+                <div class="card-icon">🌌</div>
+                <div class="card-category">Fun / Growth</div>
+                <h3>Universe Eater</h3>
+                <p>Start small and grow by consuming planets, stars, and galaxies. Become the ultimate cosmic entity!</p>
+                <div class="card-arrow">→</div>
+            </a>
+        </div>
+    </section>
+
+    <footer>
+        <p>AI Playground — Interactive Machine Learning Visualizations</p>
+    </footer>
+</body>
+</html>

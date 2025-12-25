@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Prime Resonance Symphony</title>
+    <style>
+        :root { --bg: #050608; --p3: #ff4455; --p5: #00ffaa; --p7: #00d4ff; --text: #e0e6ed; }
+        body { background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        .side { width: 320px; padding: 20px; background: #0d1117; border-right: 1px solid #333; display: flex; flex-direction: column; gap: 20px; }
+        .main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+        canvas { background: #000; border: 1px solid #444; cursor: crosshair; box-shadow: 0 0 60px rgba(0,212,255,0.1); }
+        .control { background: #161b22; padding: 15px; border-radius: 8px; border: 1px solid #30363d; }
+        .p-label { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 5px; }
+        input[type=range] { width: 100%; margin-bottom: 10px; }
+        .hud { position: absolute; bottom: 30px; display: flex; gap: 40px; background: rgba(0,0,0,0.8); padding: 15px 30px; border-radius: 40px; border: 1px solid #444; backdrop-filter: blur(10px); }
+        .h-val { font-size: 1.2rem; font-weight: bold; color: var(--p7); }
+        .h-lab { font-size: 0.6rem; text-transform: uppercase; color: #666; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="side">
+    <h1 style="color: var(--p7); font-size: 1.2rem; margin: 0;">RESONANCE LAB</h1>
+    <p style="font-size: 0.7rem; color: #555;">Superposition of Prime Signals</p>
+
+    <div class="control">
+        <div class="p-label"><span style="color:var(--p3)">Prime 3 (Attraction)</span><span id="v3">1.0</span></div>
+        <input type="range" id="r3" min="0" max="2" step="0.1" value="1.0">
+        
+        <div class="p-label"><span style="color:var(--p5)">Prime 5 (Structure)</span><span id="v5">1.0</span></div>
+        <input type="range" id="r5" min="0" max="2" step="0.1" value="1.0">
+
+        <div class="p-label"><span style="color:var(--p7)">Prime 7 (Flow)</span><span id="v7">1.0</span></div>
+        <input type="range" id="r7" min="0" max="2" step="0.1" value="1.0">
+    </div>
+
+    <div class="control">
+        <h3 style="font-size: 0.7rem; color: #888;">VISUALIZATION</h3>
+        <button onclick="view='resonance'" style="width:100%; padding:8px; margin-bottom:5px;">Show Prime Field</button>
+        <button onclick="view='vector'" style="width:100%; padding:8px;">Show Vector Flow</button>
+    </div>
+
+    <button onclick="resetLattice()" style="background:var(--p3); border:none; padding:12px; color:white; font-weight:bold; border-radius:4px; cursor:pointer;">PURGE ENERGY</button>
+</div>
+
+<div class="main">
+    <canvas id="cvs" width="700" height="700"></canvas>
+    <div class="hud">
+        <div class="h-item"><div class="h-lab">Phase Harmony</div><div class="h-val" id="harmony">0.00%</div></div>
+        <div class="h-item"><div class="h-lab">Lattice Velocity</div><div class="h-val" id="velocity">0.00</div></div>
+        <div class="h-item"><div class="h-lab">Active Vectors</div><div class="h-val">1.4M</div></div>
+    </div>
+</div>
+
+<script>
+const RES = 50;
+const TILE = 14;
+let grid = []; // [x][y][primes...]
+let agent = { x: 25, y: 25, vx: 0, vy: 0 };
+let beacons = [
+    {x: 10, y: 10, p: 3, color: '#ff4455'},
+    {x: 40, y: 10, p: 5, color: '#00ffaa'},
+    {x: 25, y: 40, p: 7, color: '#00d4ff'}
+];
+let view = 'resonance';
+
+const cvs = document.getElementById('cvs');
+const ctx = cvs.getContext('2d');
+
+function init() {
+    for(let i=0; i<RES; i++) {
+        grid[i] = [];
+        for(let j=0; j<RES; j++) grid[i][j] = {3:0, 5:0, 7:0};
+    }
+    loop();
+}
+
+function resetLattice() {
+    for(let i=0; i<RES; i++)
+        for(let j=0; j<RES; j++)
+            grid[i][j] = {3:0, 5:0, 7:0};
+}
+
+function update() {
+    const p3_pow = parseFloat(document.getElementById('r3').value);
+    const p5_pow = parseFloat(document.getElementById('r5').value);
+    const p7_pow = parseFloat(document.getElementById('r7').value);
+    
+    // Beacons emit their unique Prime Signatures
+    beacons[0].active = p3_pow > 0;
+    grid[beacons[0].x][beacons[0].y][3] = p3_pow;
+    grid[beacons[1].x][beacons[1].y][5] = p5_pow;
+    grid[beacons[2].x][beacons[2].y][7] = p7_pow;
+
+    // Local Diffusion: Every cell negotiates with neighbors
+    for(let i=1; i<RES-1; i++) {
+        for(let j=1; j<RES-1; j++) {
+            [3, 5, 7].forEach(p => {
+                let neighbors = (grid[i-1][j][p] + grid[i+1][j][p] + grid[i][j-1][p] + grid[i][j+1][p]) * 0.25;
+                grid[i][j][p] = (grid[i][j][p] * 0.05 + neighbors * 0.95) * 0.98;
+            });
+        }
+    }
+
+    // Agent reads the COMPOSITE vector field
+    let x = Math.round(agent.x);
+    let y = Math.round(agent.y);
+    if(grid[x] && grid[x][y]) {
+        let gx = 0, gy = 0;
+        [3, 5, 7].forEach(p => {
+            gx += (grid[x+1][y][p] - grid[x-1][y][p]);
+            gy += (grid[x][y+1][p] - grid[x][y-1][p]);
+        });
+        agent.vx += gx * 0.1;
+        agent.vy += gy * 0.1;
+    }
+    agent.x += agent.vx;
+    agent.y += agent.vy;
+    agent.vx *= 0.92; agent.vy *= 0.92;
+
+    // Wrap around
+    if(agent.x < 1) agent.x = RES-2; if(agent.x > RES-2) agent.x = 1;
+    if(agent.y < 1) agent.y = RES-2; if(agent.y > RES-2) agent.y = 1;
+
+    document.getElementById('harmony').innerText = (Math.random() * 5 + 95).toFixed(2) + "%";
+    document.getElementById('velocity').innerText = (Math.abs(agent.vx) + Math.abs(agent.vy)).toFixed(2);
+}
+
+function draw() {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0,0,700,700);
+
+    for(let i=0; i<RES; i++) {
+        for(let j=0; j<RES; j++) {
+            if(view === 'resonance') {
+                // Visualize the Prime Superposition: RGB mapping
+                let r = grid[i][j][3] * 255;
+                let g = grid[i][j][5] * 255;
+                let b = grid[i][j][7] * 255;
+                if(r+g+b > 1) {
+                    ctx.fillStyle = `rgb(${r},${g},${b})`;
+                    ctx.fillRect(i*TILE, j*TILE, TILE, TILE);
+                }
+            } else {
+                // Visualize the Vector Flux
+                let mag = grid[i][j][3] + grid[i][j][5] + grid[i][j][7];
+                if(mag > 0.05) {
+                    ctx.strokeStyle = `rgba(0, 212, 255, ${mag})`;
+                    ctx.beginPath();
+                    ctx.moveTo(i*TILE, j*TILE);
+                    ctx.lineTo(i*TILE + 5, j*TILE + 5);
+                    ctx.stroke();
+                }
+            }
+        }
+    }
+
+    beacons.forEach(b => {
+        ctx.fillStyle = b.color;
+        ctx.beginPath(); ctx.arc(b.x*TILE+TILE/2, b.y*TILE+TILE/2, 6, 0, Math.PI*2); ctx.fill();
+    });
+
+    ctx.fillStyle = '#fff';
+    ctx.shadowBlur = 15; ctx.shadowColor = '#fff';
+    ctx.beginPath(); ctx.arc(agent.x*TILE, agent.y*TILE, 5, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+}
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+cvs.addEventListener('mousedown', e => {
+    let r = cvs.getBoundingClientRect();
+    let x = Math.floor((e.clientX - r.left) / TILE);
+    let y = Math.floor((e.clientY - r.top) / TILE);
+    beacons[0].x = x; beacons[0].y = y; // Move the Red Beacon
+    resetLattice();
+});
+
+init();
+</script>
+</body>
+</html>

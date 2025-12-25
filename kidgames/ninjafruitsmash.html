@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>NEON NINJA SLICE</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #111;
+            font-family: 'Arial Black', sans-serif;
+            cursor: none; /* Hide default cursor */
+        }
+        canvas {
+            display: block;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .score-text {
+            color: white;
+            font-size: 40px;
+            text-shadow: 0 0 10px #ff00ff;
+        }
+        #combo-msg {
+            position: absolute;
+            top: 30%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 80px;
+            color: yellow;
+            text-shadow: 0 0 20px orange;
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 0.1s;
+        }
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+
+<div id="ui">
+    <div class="score-text">SCORE: <span id="score">0</span></div>
+</div>
+<div id="combo-msg">COMBO!</div>
+<canvas id="game"></canvas>
+
+<script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const comboEl = document.getElementById('combo-msg');
+
+    let width, height;
+    let score = 0;
+    
+    // Arrays to manage game objects
+    let fruits = [];
+    let particles = [];
+    let trail = [];
+
+    // Mouse position
+    let mouse = { x: 0, y: 0, oldX: 0, oldY: 0 };
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Track Mouse
+    window.addEventListener('mousemove', (e) => {
+        mouse.oldX = mouse.x;
+        mouse.oldY = mouse.y;
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+        
+        // Add point to trail
+        trail.push({ x: mouse.x, y: mouse.y, age: 1.0 });
+    });
+
+    // Touch support
+    window.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        mouse.oldX = mouse.x;
+        mouse.oldY = mouse.y;
+        mouse.x = e.touches[0].clientX;
+        mouse.y = e.touches[0].clientY;
+        trail.push({ x: mouse.x, y: mouse.y, age: 1.0 });
+    }, {passive: false});
+
+
+    class Fruit {
+        constructor() {
+            this.x = Math.random() * (width - 100) + 50;
+            this.y = height + 50;
+            // Throw it up
+            this.vx = (Math.random() - 0.5) * 4;
+            this.vy = -(Math.random() * 5 + 10); 
+            this.rotation = 0;
+            this.rotSpeed = (Math.random() - 0.5) * 0.2;
+            
+            const types = ['🍉', '🍊', '🍌', '🍍', '🍎', '🍩', '💎'];
+            this.char = types[Math.floor(Math.random() * types.length)];
+            this.size = 60;
+            this.active = true;
+        }
+
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.vy += 0.2; // Gravity
+            this.rotation += this.rotSpeed;
+        }
+
+        draw() {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.rotation);
+            ctx.font = `${this.size}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(this.char, 0, 0);
+            ctx.restore();
+        }
+    }
+
+    function createExplosion(x, y, color) {
+        for(let i=0; i<15; i++) {
+            particles.push({
+                x: x, y: y,
+                vx: (Math.random() - 0.5) * 15,
+                vy: (Math.random() - 0.5) * 15,
+                life: 1.0,
+                color: color,
+                size: Math.random() * 5 + 3
+            });
+        }
+    }
+
+    function showCombo() {
+        comboEl.style.opacity = 1;
+        comboEl.style.transform = "translate(-50%, -50%) scale(1.5)";
+        setTimeout(() => {
+            comboEl.style.opacity = 0;
+            comboEl.style.transform = "translate(-50%, -50%) scale(1)";
+        }, 300);
+    }
+
+    function loop() {
+        // Clear screen with slight fade for motion blur
+        ctx.fillStyle = 'rgba(10, 10, 20, 0.3)';
+        ctx.fillRect(0, 0, width, height);
+
+        // 1. Draw The Blade (Rainbow Trail)
+        if(trail.length > 0) {
+            ctx.beginPath();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for(let i=0; i<trail.length - 1; i++) {
+                let p1 = trail[i];
+                let p2 = trail[i+1];
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                p1.age -= 0.08; // Fade out fast
+            }
+            ctx.lineWidth = 15;
+            ctx.strokeStyle = `hsl(${Date.now() / 5 % 360}, 100%, 50%)`;
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = 'white';
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            
+            // Remove old trail points
+            trail = trail.filter(p => p.age > 0);
+        }
+
+        // 2. Spawn Fruits
+        if(Math.random() < 0.03) { // 3% chance per frame
+            fruits.push(new Fruit());
+        }
+
+        // 3. Update & Draw Fruits
+        for (let i = fruits.length - 1; i >= 0; i--) {
+            let f = fruits[i];
+            f.update();
+            f.draw();
+
+            // Slicing Logic (Distance Check)
+            let dx = mouse.x - f.x;
+            let dy = mouse.y - f.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            
+            // If mouse is close and moving fast-ish
+            if(f.active && dist < 50) {
+                f.active = false;
+                score += 10;
+                scoreEl.innerText = score;
+                
+                // Audio-visual feedback
+                createExplosion(f.x, f.y, `hsl(${Math.random()*360}, 100%, 60%)`);
+                showCombo();
+                
+                // Remove fruit
+                fruits.splice(i, 1);
+            }
+            
+            // Remove if off screen
+            if (f.y > height + 100) {
+                fruits.splice(i, 1);
+            }
+        }
+
+        // 4. Update & Draw Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.5; // Gravity on particles
+            p.life -= 0.03;
+
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+            ctx.fill();
+
+            if(p.life <= 0) particles.splice(i, 1);
+        }
+        ctx.globalAlpha = 1;
+
+        requestAnimationFrame(loop);
+    }
+
+    loop();
+</script>
+</body>
+</html>

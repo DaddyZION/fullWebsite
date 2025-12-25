@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Bubble Pop Pro</title>
+    <style>
+        :root {
+            --bg-color: #f8f9fa;
+            --text-color: #212529;
+            --ui-bg: rgba(255, 255, 255, 0.8);
+            --accent: #4dabf7;
+        }
+
+        [data-theme="dark"] {
+            --bg-color: #121212;
+            --text-color: #e9ecef;
+            --ui-bg: rgba(33, 37, 41, 0.8);
+            --accent: #74c0fc;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; touch-action: none;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            transition: background-color 0.3s ease;
+        }
+
+        #game-ui {
+            position: absolute;
+            top: env(safe-area-inset-top, 20px);
+            left: 0; width: 100%;
+            display: flex; justify-content: space-between;
+            padding: 0 20px; box-sizing: border-box;
+            pointer-events: none; z-index: 10;
+        }
+
+        .btn {
+            background: var(--ui-bg);
+            border: 2px solid var(--accent);
+            color: var(--text-color);
+            padding: 12px 20px;
+            border-radius: 25px;
+            font-weight: bold;
+            pointer-events: auto;
+            cursor: pointer;
+            backdrop-filter: blur(5px);
+            transition: transform 0.1s active;
+        }
+
+        .btn:active { transform: scale(0.95); }
+
+        canvas { display: block; }
+        
+        #instructions {
+            position: absolute;
+            bottom: 40px; width: 100%; text-align: center;
+            opacity: 0.6; pointer-events: none;
+        }
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body data-theme="light">
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+
+    <div id="game-ui">
+        <div class="btn" id="score-display">Pops: 0</div>
+        <button class="btn" id="theme-toggle">🌙 Mode</button>
+    </div>
+
+    <div id="instructions">Tap anywhere to start!</div>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        /**
+         * PROFESSIONAL TODDLER ENGINE
+         * High-performance, Multi-touch, Particle-based
+         */
+        
+        const config = {
+            maxBubbles: 12,
+            particleCount: 8,
+            colors: ['#ff6b6b', '#fcc419', '#51cf66', '#339af0', '#cc5de8', '#ff922b'],
+            emojis: ['🦁', '🦒', '🐘', '🦛', '🦓', '🐊', '🐢', '🦖']
+        };
+
+        const state = {
+            score: 0,
+            theme: 'light',
+            bubbles: [],
+            particles: []
+        };
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score-display');
+        const themeBtn = document.getElementById('theme-toggle');
+
+        // Setup Audio Context
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audio = new AudioCtx();
+
+        function playPopSound() {
+            if (audio.state === 'suspended') audio.resume();
+            const osc = audio.createOscillator();
+            const gain = audio.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(300 + Math.random() * 500, audio.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(0.01, audio.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.2, audio.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audio.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(audio.destination);
+            osc.start();
+            osc.stop(audio.currentTime + 0.1);
+        }
+
+        // Handle Responsive Canvas (Retina Ready)
+        function resize() {
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = window.innerHeight + 'px';
+            ctx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x; this.y = y;
+                this.vx = (Math.random() - 0.5) * 10;
+                this.vy = (Math.random() - 0.5) * 10;
+                this.life = 1.0;
+                this.color = color;
+            }
+            update() {
+                this.x += this.vx; this.y += this.vy;
+                this.life -= 0.03;
+            }
+            draw() {
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        class Bubble {
+            constructor(x, y) {
+                this.x = x; this.y = y;
+                this.r = 45 + Math.random() * 35;
+                this.color = config.colors[Math.floor(Math.random() * config.colors.length)];
+                this.emoji = config.emojis[Math.floor(Math.random() * config.emojis.length)];
+                this.vx = (Math.random() - 0.5) * 3;
+                this.vy = (Math.random() - 0.5) * 3;
+                this.pulse = 0;
+            }
+            update() {
+                this.x += this.vx; this.y += this.vy;
+                this.pulse += 0.05;
+                if (this.x < this.r || this.x > window.innerWidth - this.r) this.vx *= -1;
+                if (this.y < this.r || this.y > window.innerHeight - this.r) this.vy *= -1;
+            }
+            draw() {
+                const s = 1 + Math.sin(this.pulse) * 0.05; // Gentle pulsing animation
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.scale(s, s);
+                
+                // Bubble Body
+                ctx.globalAlpha = 0.8;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.r, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Shine
+                ctx.fillStyle = 'white';
+                ctx.globalAlpha = 0.3;
+                ctx.beginPath();
+                ctx.arc(-this.r/3, -this.r/3, this.r/4, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Emoji
+                ctx.globalAlpha = 1;
+                ctx.font = `${this.r * 0.8}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.emoji, 0, 0);
+                ctx.restore();
+            }
+        }
+
+        function createPopEffect(x, y, color) {
+            playPopSound();
+            if (navigator.vibrate) navigator.vibrate(40); // Haptic feedback
+            for (let i = 0; i < config.particleCount; i++) {
+                state.particles.push(new Particle(x, y, color));
+            }
+            state.score++;
+            scoreEl.innerText = `Pops: ${state.score}`;
+        }
+
+        function handleInteraction(e) {
+            e.preventDefault();
+            const touches = e.changedTouches || [e];
+            
+            for (const t of touches) {
+                const x = t.pageX || t.clientX;
+                const y = t.pageY || t.clientY;
+                
+                let hit = false;
+                for (let i = state.bubbles.length - 1; i >= 0; i--) {
+                    const b = state.bubbles[i];
+                    const dist = Math.hypot(x - b.x, y - b.y);
+                    if (dist < b.r + 10) {
+                        createPopEffect(b.x, b.y, b.color);
+                        state.bubbles.splice(i, 1);
+                        hit = true;
+                        break;
+                    }
+                }
+                
+                if (!hit) {
+                    const b = new Bubble(x, y);
+                    state.bubbles.push(b);
+                    playPopSound();
+                    if (state.bubbles.length > config.maxBubbles) state.bubbles.shift();
+                }
+            }
+        }
+
+        // Theme Toggle Logic
+        themeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.theme = state.theme === 'light' ? 'dark' : 'light';
+            document.body.setAttribute('data-theme', state.theme);
+            themeBtn.innerText = state.theme === 'light' ? '🌙 Mode' : '☀️ Mode';
+        });
+
+        canvas.addEventListener('touchstart', handleInteraction, {passive: false});
+        canvas.addEventListener('mousedown', handleInteraction);
+
+        function animate() {
+            ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+            // Update & Draw Particles
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                p.update();
+                p.draw();
+                if (p.life <= 0) state.particles.splice(i, 1);
+            }
+
+            // Update & Draw Bubbles
+            state.bubbles.forEach(b => {
+                b.update();
+                b.draw();
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+    </script>
+</body>
+</html>

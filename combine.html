@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Hive Mind: Diffusion-RL Sandbox</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { margin: 0; background: #0a0a12; color: #00f2ff; font-family: 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; overflow-x: hidden; }
+        #game-ui { display: flex; gap: 20px; padding: 20px; width: 1100px; justify-content: space-between; }
+        .canvas-wrapper { position: relative; }
+        canvas { border: 2px solid #00f2ff; background: #050510; box-shadow: 0 0 20px #00f2ff55; }
+        .sidebar { width: 320px; background: #111122; padding: 20px; border-left: 1px solid #00f2ff33; display: flex; flex-direction: column; gap: 15px; }
+        
+        /* Stats */
+        .stat-box { border-bottom: 1px solid #00f2ff22; padding-bottom: 5px; }
+        .label { color: #888; font-size: 0.8em; text-transform: uppercase; display: flex; justify-content: space-between; }
+        .value { font-size: 1.2em; font-weight: bold; }
+        
+        /* Controls */
+        .control-panel { background: #00f2ff11; padding: 15px; border-radius: 8px; border: 1px solid #00f2ff33; }
+        .control-item { margin-bottom: 15px; }
+        input[type=range] { width: 100%; accent-color: #00f2ff; }
+        
+        /* Buttons & Toggles */
+        .btn { background: transparent; color: #00f2ff; border: 2px solid #00f2ff; padding: 10px; cursor: pointer; font-weight: bold; width: 100%; transition: 0.3s; font-family: inherit; }
+        .btn:hover { background: #00f2ff33; }
+        .btn.active-hive { background: #ff0055; border-color: #ff0055; color: white; box-shadow: 0 0 15px #ff0055; }
+
+        .toggle-container { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+        .toggle-switch { position: relative; width: 40px; height: 20px; background: #333; border-radius: 10px; transition: 0.3s; }
+        .toggle-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; background: #888; border-radius: 50%; transition: 0.3s; }
+        input[type=checkbox]:checked + .toggle-switch { background: #00f2ff; }
+        input[type=checkbox]:checked + .toggle-switch::after { transform: translateX(20px); background: #fff; }
+        input[type=checkbox] { display: none; }
+
+        .terminal { font-size: 0.7em; color: #4ecca3; height: 120px; overflow-y: auto; background: #000; padding: 10px; border: 1px solid #4ecca333; }
+        
+        /* Overlay for game start */
+        #start-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(5,5,16,0.8); display: flex; justify-content: center; align-items: center; flex-direction: column; z-index: 10; }
+        #start-overlay h2 { color: #ff0055; text-shadow: 0 0 10px #ff0055; }
+    </style>
+</head>
+<body>
+
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <div class="nav-links">
+            <a href="index.html">← Home</a>
+            <a href="NN%20visualiser.html">NN Visualizer</a>
+            <a href="digit_brain.html">Digit Brain</a>
+        </div>
+    </nav>
+
+<div id="game-ui" style="margin-top: 60px;">
+    <div class="main-view">
+        <h2 style="margin-top:0">SYSTEM STATUS: <span id="sys-mode" style="color:#4ecca3">STANDBY</span></h2>
+        <div class="canvas-wrapper">
+            <canvas id="gameCanvas" width="700" height="550"></canvas>
+            <div id="start-overlay">
+                <h2>NEURAL DEFENSE PROTOCOL</h2>
+                <button class="btn" style="width: 200px; background: #00f2ff; color:black;" onclick="startGame()">INITIALIZE SYSTEM</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="sidebar">
+        <div class="stat-box">
+            <div class="label">Core Integrity <i class="fas fa-heart-pulse"></i></div>
+            <div class="value" id="health" style="color: #4ecca3">100%</div>
+        </div>
+        <div class="stat-box">
+            <div class="label">Threats Neutralized <i class="fas fa-shield-alt"></i></div>
+            <div class="value" id="score">0</div>
+        </div>
+
+        <div class="control-panel">
+            <div class="label" style="margin-bottom:10px;">HYPERPARAMETERS <i class="fas fa-sliders-h"></i></div>
+            
+            <div class="control-item">
+                <div class="label">Diffusion Noise Scale: <span id="val-noise">Medium</span></div>
+                <input type="range" id="noiseSlider" min="1" max="10" value="5">
+            </div>
+            
+            <div class="control-item">
+                <div class="label">RL Greediness: <span id="val-greed">High</span></div>
+                <input type="range" id="greedSlider" min="0.1" max="1.0" step="0.1" value="0.9">
+            </div>
+
+            <label class="toggle-container control-item">
+                <span class="label">Show Diffusion Paths</span>
+                <input type="checkbox" id="showPathsToggle" checked>
+                <div class="toggle-switch"></div>
+            </label>
+        </div>
+
+        <div class="control-panel" style="border-color: #ff005555; background: #ff005511">
+             <div class="label" style="margin-bottom:10px; color: #ff0055">OPERATIONAL MODES <i class="fas fa-robot"></i></div>
+            <button id="hiveBtn" class="btn" onclick="toggleHiveMode()">ACTIVATE HIVE MIND (MULTI-AGENT)</button>
+        </div>
+
+        <div class="terminal" id="term">Waiting for initialization...</div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const term = document.getElementById('term');
+    const startOverlay = document.getElementById('start-overlay');
+    const sysMode = document.getElementById('sys-mode');
+    const hiveBtn = document.getElementById('hiveBtn');
+    
+    let gameActive = false;
+    let isHiveMode = false;
+    let score = 0;
+    let health = 100;
+    let frameCount = 0;
+
+    // Parameters
+    let noiseScale = 5;
+    let rlGreediness = 0.9;
+    let showPaths = true;
+
+    // Game Objects
+    let agents = [];
+    const enemies = [];
+    let trajectories = []; 
+
+    // --- Initialization ---
+    function initGame() {
+        agents = [{ x: 350, y: 275, radius: 12, targetX: 350, targetY: 275, id: 1 }];
+        health = 100;
+        score = 0;
+        updateUI();
+    }
+
+    function startGame() {
+        startOverlay.style.display = 'none';
+        gameActive = true;
+        initGame();
+        sysMode.innerText = "ACTIVE - SINGLE AGENT";
+        log("System initialized. Diffusion Policy Engine online.");
+        loop();
+    }
+
+    // --- UI Handling ---
+    document.getElementById('noiseSlider').addEventListener('input', (e) => {
+        noiseScale = parseInt(e.target.value);
+        const labels = ['Very Low', 'Low', 'Medium', 'High', 'Chaos'];
+        document.getElementById('val-noise').innerText = labels[Math.floor((noiseScale-1)/2.5)];
+    });
+
+    document.getElementById('greedSlider').addEventListener('input', (e) => {
+        rlGreediness = parseFloat(e.target.value);
+        document.getElementById('val-greed').innerText = rlGreediness > 0.8 ? 'High' : (rlGreediness > 0.4 ? 'Medium' : 'Low');
+    });
+
+    document.getElementById('showPathsToggle').addEventListener('change', (e) => {
+        showPaths = e.target.checked;
+    });
+
+    function toggleHiveMode() {
+        isHiveMode = !isHiveMode;
+        if(isHiveMode) {
+            hiveBtn.classList.add('active-hive');
+            hiveBtn.innerText = "DEACTIVATE HIVE MIND";
+            sysMode.innerText = "ACTIVE - HIVE COORDINATION";
+            sysMode.style.color = "#ff0055";
+            // Add reinforcements
+            agents.push({ x: 300, y: 275, radius: 12, targetX: 300, targetY: 275, id: 2 });
+            agents.push({ x: 400, y: 275, radius: 12, targetX: 400, targetY: 275, id: 3 });
+            log("HIVE MIND active. Reinforcements deployed. Coordinated targeting engaged.");
+        } else {
+            hiveBtn.classList.remove('active-hive');
+            hiveBtn.innerText = "ACTIVATE HIVE MIND (MULTI-AGENT)";
+            sysMode.innerText = "ACTIVE - SINGLE AGENT";
+            sysMode.style.color = "#4ecca3";
+            // Remove reinforcements, keep primary
+            agents = [agents[0]];
+             log("HIVE MIND deactivated. Returning to solo protocol.");
+        }
+    }
+
+    function log(msg) {
+        const div = document.createElement('div');
+        div.innerHTML = `> ${msg}`;
+        term.prepend(div);
+        if(term.children.length > 20) term.removeChild(term.lastChild);
+    }
+
+    function updateUI() {
+        document.getElementById('score').innerText = score;
+        const healthEl = document.getElementById('health');
+        healthEl.innerText = `${health}%`;
+        healthEl.style.color = health > 50 ? '#4ecca3' : (health > 25 ? 'orange' : 'red');
+    }
+
+
+    // --- Game Logic ---
+    function spawnEnemy() {
+        if(enemies.length < (isHiveMode ? 12 : 5)) {
+            const side = Math.floor(Math.random() * 4);
+            let x, y;
+            // Spawn outside canvas boundaries
+            if(side === 0) { x = Math.random() * 700; y = -30; }
+            else if(side === 1) { x = Math.random() * 700; y = 580; }
+            else if(side === 2) { x = -30; y = Math.random() * 550; }
+            else { x = 730; y = Math.random() * 550; }
+            enemies.push({ x, y, speed: 0.8 + Math.random() * 0.8, id: Math.random() });
+        }
+    }
+
+    // SIMULATED DIFFUSION POLICY: Generate noisy candidate paths
+    function generateDiffusionPaths(agent) {
+        let agentPaths = [];
+        const numPaths = isHiveMode ? 3 : 5; // Reduce paths per agent in hive mode for performance
+
+        for(let i=0; i<numPaths; i++) {
+            let path = [{x: agent.x, y: agent.y}];
+            // The "Goal" state the diffusion is trying to reach (with added noise based on slider)
+            let tx = agent.targetX + (Math.random() - 0.5) * (noiseScale * 25);
+            let ty = agent.targetY + (Math.random() - 0.5) * (noiseScale * 25);
+            
+            // The Denoising Steps (simulated iterative refinement)
+            const steps = 5;
+            for(let j=1; j<=steps; j++) {
+                const denoisingFactor = j/steps; // increasing confidence
+                path.push({
+                    x: agent.x + (tx - agent.x) * denoisingFactor + (Math.random()-0.5)*(noiseScale*3)*(1-denoisingFactor),
+                    y: agent.y + (ty - agent.y) * denoisingFactor + (Math.random()-0.5)*(noiseScale*3)*(1-denoisingFactor)
+                });
+            }
+            agentPaths.push(path);
+        }
+        trajectories.push(...agentPaths);
+    }
+
+    function loop() {
+        if(!gameActive) return;
+        frameCount++;
+
+        trajectories = []; // Clear previous frames paths
+
+        // --- HIVE MIND COORDINATION ---
+        // Create a pool of unassigned enemies
+        let availableTargets = [...enemies];
+
+        agents.forEach(agent => {
+            let bestTargetIdx = -1;
+            let closestDist = Infinity;
+
+            // RL Step: Evaluate available targets based on distance vs greediness
+            availableTargets.forEach((enemy, index) => {
+                const d = Math.hypot(enemy.x - agent.x, enemy.y - agent.y);
+                
+                // Greediness heavily influences perceived distance. 
+                // Low greediness adds noise to the perception, making it pick sub-optimal closer targets sometimes.
+                const perceptionNoise = (Math.random() * 200) * (1.0 - rlGreediness);
+                const perceivedDistance = d + perceptionNoise;
+
+                if(perceivedDistance < closestDist) {
+                    closestDist = perceivedDistance;
+                    bestTargetIdx = index;
+                }
+            });
+
+            // Assign target and remove from pool if in Hive Mode
+            if(bestTargetIdx !== -1) {
+                agent.targetX = availableTargets[bestTargetIdx].x;
+                agent.targetY = availableTargets[bestTargetIdx].y;
+                
+                if(isHiveMode) {
+                    // This is the key "Hive" behavior: don't let others target this one
+                    availableTargets.splice(bestTargetIdx, 1);
+                }
+            } else {
+                 // Idle state if no enemies
+                agent.targetX = 350 + Math.sin(frameCount/50 + agent.id)*50;
+                agent.targetY = 275 + Math.cos(frameCount/50 + agent.id)*50;
+            }
+
+            // Move Agent based on diffusion target
+            // (Simulating taking the first step of the best denoised path)
+            const dx = agent.targetX - agent.x;
+            const dy = agent.targetY - agent.y;
+            // Smooth movement towards target
+            agent.x += dx * 0.05;
+            agent.y += dy * 0.05;
+
+            // Generate paths for visualization
+            if(showPaths) generateDiffusionPaths(agent);
+        });
+
+
+        // --- Enemy Logic ---
+        enemies.forEach((e, index) => {
+            // Move towards Core
+            const dx = 350 - e.x;
+            const dy = 275 - e.y;
+            const angle = Math.atan2(dy, dx);
+            e.x += Math.cos(angle) * e.speed;
+            e.y += Math.sin(angle) * e.speed;
+
+            // Collision with ANY Agent
+            let intercepted = false;
+            agents.forEach(agent => {
+                if(!intercepted && Math.hypot(e.x - agent.x, e.y - agent.y) < agent.radius + 10) {
+                    enemies.splice(index, 1);
+                    score++;
+                    intercepted = true;
+                     if(score % 5 === 0) log(`Threat neutralized. RL Policy Reward updated.`);
+                }
+            });
+
+            // Collision with Core
+            if(!intercepted && Math.hypot(e.x - 350, e.y - 275) < 35) {
+                enemies.splice(index, 1);
+                health -= 10;
+                log(`ALERT: Core Breach! Integrity dropping.`);
+                if(health <= 0) {
+                    gameActive = false;
+                    log("CRITICAL FAILURE. System Offline.");
+                    sysMode.innerText = "SYSTEM FAILURE";
+                    sysMode.style.color = "red";
+                    setTimeout(() => {
+                         startOverlay.style.display = 'flex';
+                         startOverlay.innerHTML = `<h2>GAME OVER</h2><p>Score: ${score}</p><button class="btn" style="width:200px; background:#00f2ff; color:black;" onclick="startGame()">REBOOT SYSTEM</button>`;
+                    }, 1000);
+                }
+            }
+        });
+
+        updateUI();
+
+        // Spawn rate increases slightly over time, faster in hive mode
+        const spawnThreshold = isHiveMode ? 0.04 : 0.02;
+        if(Math.random() < spawnThreshold + (score/2000)) spawnEnemy();
+        
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, 700, 550);
+
+        // Draw Core
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = health > 50 ? '#ff0055' : 'red';
+        ctx.strokeStyle = health > 50 ? '#ff0055' : 'red';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(350, 275, 30, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.fillStyle = health > 50 ? '#ff005533' : '#ff000055';
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Draw Diffusion Trajectories
+        if(showPaths) {
+            ctx.strokeStyle = isHiveMode ? '#00f2ff44' : '#4ecca333';
+            ctx.lineWidth = 1;
+            trajectories.forEach(path => {
+                ctx.beginPath();
+                ctx.moveTo(path[0].x, path[0].y);
+                for(let i=1; i<path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+                ctx.stroke();
+            });
+        }
+
+        // Draw Enemies
+        ctx.fillStyle = '#ff4757';
+        enemies.forEach(e => {
+            ctx.beginPath();
+            ctx.moveTo(e.x, e.y-8);
+            ctx.lineTo(e.x+8, e.y+8);
+            ctx.lineTo(e.x-8, e.y+8);
+            ctx.fill();
+        });
+
+        // Draw Agents
+        agents.forEach(agent => {
+            ctx.fillStyle = isHiveMode ? '#ff0055' : '#00f2ff';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = isHiveMode ? '#ff0055' : '#00f2ff';
+            ctx.beginPath();
+            ctx.arc(agent.x, agent.y, agent.radius, 0, Math.PI*2);
+            ctx.fill();
+            
+            // Draw target line indicator for the agent
+            ctx.strokeStyle = isHiveMode ? '#ff005588' : '#00f2ff88';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(agent.x, agent.y);
+            ctx.lineTo(agent.targetX, agent.targetY);
+            ctx.stroke();
+
+            ctx.shadowBlur = 0;
+        });
+    }
+
+    // Initial draw state before start
+    draw();
+</script>
+</body>
+</html>

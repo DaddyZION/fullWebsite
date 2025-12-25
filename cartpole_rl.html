@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cart Pole - Q-Learning Balance</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .site-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; }
+        
+        :root {
+            --bg: #0f111a;
+            --panel: #1a1d29;
+            --accent: #f59e0b;
+            --accent-dim: rgba(245, 158, 11, 0.1);
+            --danger: #ff4455;
+            --success: #00ff88;
+            --warn: #f59e0b;
+            --purple: #8b5cf6;
+            --cyan: #00d4ff;
+            --text: #e0e6ed;
+            --text-dim: #94a3b8;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 340px;
+            background: var(--panel);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            box-shadow: 4px 0 20px rgba(0,0,0,0.3);
+            overflow-y: auto;
+            z-index: 10;
+            margin-top: 50px;
+        }
+
+        .main-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        h1 { margin: 0; font-size: 1.5rem; letter-spacing: 1px; color: var(--accent); }
+        h3 { margin: 0 0 10px 0; font-size: 0.8rem; text-transform: uppercase; color: var(--text-dim); border-bottom: 1px solid #333; padding-bottom: 5px; letter-spacing: 1px; }
+
+        .control-group { margin-bottom: 5px; }
+        .control-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 5px; }
+        
+        input[type=range] { width: 100%; cursor: pointer; accent-color: var(--accent); }
+        
+        button {
+            background: #2b3040;
+            border: 1px solid #3f465a;
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.8rem;
+        }
+        button:hover { background: #3f465a; border-color: var(--text-dim); }
+        button.primary { background: var(--accent); color: #000; border: none; }
+        button.primary:hover { background: #ffb733; }
+        button.danger { color: var(--danger); border-color: #552222; }
+        button.danger:hover { background: var(--danger); color: #fff; }
+        button.active { background: var(--success); color: #000; border: none; }
+
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-full { width: 100%; margin-top: 5px; }
+
+        .toggle-box {
+            background: #151822;
+            border: 1px solid #2a2f3a;
+            padding: 10px 12px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .toggle-box.orange { background: #1a1510; border-color: #3a2d1a; }
+        .toggle-box.green { background: #0f1a15; border-color: #1a3d2e; }
+        .toggle-box.cyan { background: #0f1520; border-color: #1a3040; }
+
+        .toggle-label {
+            display: flex;
+            flex-direction: column;
+        }
+        .toggle-label span:first-child { font-weight: bold; font-size: 0.8rem; }
+        .toggle-label span:last-child { font-size: 0.65rem; color: #556; margin-top: 2px; }
+
+        .toggle-switch {
+            position: relative; display: inline-block; width: 40px; height: 20px; flex-shrink: 0;
+        }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #3f465a; transition: .4s; border-radius: 20px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px;
+            background-color: white; transition: .4s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--success); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        #gameCanvas {
+            background: linear-gradient(180deg, #1a1d29 0%, #0f111a 100%);
+            border-radius: 8px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        .hud-overlay {
+            position: absolute; top: 70px;
+            background: rgba(15, 17, 26, 0.9);
+            padding: 10px 20px; border-radius: 20px; border: 1px solid #333;
+            display: flex; gap: 20px; backdrop-filter: blur(4px);
+        }
+        .hud-item { display: flex; flex-direction: column; align-items: center; }
+        .hud-label { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; }
+        .hud-val { font-family: 'Courier New', monospace; font-weight: bold; font-size: 1rem; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .stat-box {
+            background: #0a0c12;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            border: 1px solid #222;
+        }
+        .stat-box .value {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--accent);
+            font-family: 'Courier New', monospace;
+        }
+        .stat-box .label {
+            font-size: 0.6rem;
+            color: #666;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+        .stat-box.success .value { color: var(--success); }
+        .stat-box.warn .value { color: var(--warn); }
+        .stat-box.danger .value { color: var(--danger); }
+        .stat-box.cyan .value { color: var(--cyan); }
+
+        .state-display {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.7rem;
+            margin-top: 10px;
+        }
+        .state-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 3px 0;
+            border-bottom: 1px solid #1a1a1a;
+        }
+        .state-row:last-child { border-bottom: none; }
+        .state-name { color: var(--text-dim); }
+        .state-val { color: var(--cyan); }
+
+        .q-display {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .q-item {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 10px;
+            text-align: center;
+        }
+        .q-item .dir { color: var(--text-dim); font-size: 0.75rem; }
+        .q-item .val { 
+            font-family: monospace; 
+            font-weight: bold;
+            font-size: 1.1rem;
+            margin-top: 4px;
+        }
+        .q-item.best { border-color: var(--success); background: rgba(0, 255, 136, 0.1); }
+        .q-item.best .val { color: var(--success); }
+
+        .chart-container {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+
+        .notification {
+            position: fixed;
+            bottom: -60px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--panel);
+            padding: 12px 24px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            transition: bottom 0.3s;
+            z-index: 1000;
+        }
+        .notification.show { bottom: 30px; }
+        .notification.success { border-color: var(--success); color: var(--success); }
+        .notification.danger { border-color: var(--danger); color: var(--danger); }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            padding: 5px 0;
+        }
+        .section-header:hover { opacity: 0.8; }
+        .collapse-icon { transition: transform 0.3s; }
+        .section-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+        .section-content {
+            max-height: 500px;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .section-content.collapsed { max-height: 0; }
+
+        .record-display {
+            background: linear-gradient(135deg, rgba(0, 255, 136, 0.1), rgba(0, 212, 255, 0.1));
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        .record-display .icon { font-size: 2rem; }
+        .record-display .score {
+            font-size: 2rem;
+            font-weight: bold;
+            color: var(--success);
+            font-family: 'Courier New', monospace;
+        }
+        .record-display .label {
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+        }
+
+        .physics-viz {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+        .force-bar {
+            height: 20px;
+            background: #1a1d29;
+            border-radius: 10px;
+            margin-top: 5px;
+            position: relative;
+            overflow: hidden;
+        }
+        .force-indicator {
+            position: absolute;
+            top: 2px;
+            width: 16px;
+            height: 16px;
+            background: var(--accent);
+            border-radius: 50%;
+            transition: left 0.1s;
+        }
+        .force-center {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: #333;
+            transform: translateX(-50%);
+        }
+
+        .angle-display {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: #0a0c12;
+            border: 2px solid #333;
+            margin: 10px auto;
+            position: relative;
+        }
+        .angle-needle {
+            position: absolute;
+            bottom: 50%;
+            left: 50%;
+            width: 3px;
+            height: 35px;
+            background: var(--accent);
+            transform-origin: bottom center;
+            border-radius: 2px;
+        }
+        .angle-safe-zone {
+            position: absolute;
+            top: 5px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 20px;
+            background: rgba(0, 255, 136, 0.2);
+            border-radius: 0 0 40px 40px;
+        }
+    </style>
+</head>
+<body>
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <div class="nav-links">
+            <a href="pong.html">Pong AI</a>
+            <a href="flappy_ai.html">Flappy AI</a>
+            <a href="RL%20vis.html">Q-Learning</a>
+            <a href="snake_rl.html">Snake AI</a>
+            <a href="snake_dqn.html">DQN Snake</a>
+            <a href="cartpole_rl.html" class="active">Cart Pole</a>
+        </div>
+    </nav>
+
+    <div class="sidebar">
+        <h1>⚖️ CART POLE</h1>
+        <p style="font-size: 0.75rem; color: var(--text-dim); margin-top: -5px;">Classic RL Control Problem</p>
+
+        <div class="record-display">
+            <div class="icon">🏆</div>
+            <div class="score" id="recordScore">0</div>
+            <div class="label">Best Balance (steps)</div>
+        </div>
+
+        <div class="control-group">
+            <h3>🎮 Controls</h3>
+            <div class="btn-grid">
+                <button id="btnPause" class="primary" onclick="togglePause()">⏸️ PAUSE</button>
+                <button id="btnWarp" onclick="toggleWarp()">⚡ WARP</button>
+            </div>
+            <div class="control-row" style="margin-top:8px;">
+                <span>Warp Speed</span> <span id="valWarp" class="state-val">100x</span>
+            </div>
+            <input type="range" min="10" max="500" value="100" oninput="warpMultiplier = +this.value; document.getElementById('valWarp').innerText = this.value + 'x';">
+            <button class="btn-full danger" onclick="resetBrain()">☢️ RESET AI</button>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🧠 Learning Parameters</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 350px;">
+                <div class="control-row" style="margin-top:10px;">
+                    <span>Exploration (ε)</span> <span id="valEps" class="state-val">50%</span>
+                </div>
+                <input type="range" min="0" max="100" value="50" oninput="updateParam('epsilon', this.value)">
+                
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Learning Rate (α)</span> <span id="valAlpha" class="state-val">0.20</span>
+                </div>
+                <input type="range" min="1" max="100" value="20" oninput="updateParam('alpha', this.value)">
+                
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Discount (γ)</span> <span id="valGamma" class="state-val">0.99</span>
+                </div>
+                <input type="range" min="90" max="100" value="99" oninput="updateParam('gamma', this.value)">
+
+                <div class="toggle-box green" style="margin-top:10px;">
+                    <div class="toggle-label">
+                        <span style="color:var(--success)">📉 AUTO ε-DECAY</span>
+                        <span>Reduce exploration over time</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="autoDecayToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>📊 Current State</h3>
+            <div class="angle-display">
+                <div class="angle-safe-zone"></div>
+                <div class="angle-needle" id="angleNeedle"></div>
+            </div>
+            <div class="state-display">
+                <div class="state-row"><span class="state-name">Cart Position</span><span class="state-val" id="sPos">0.00</span></div>
+                <div class="state-row"><span class="state-name">Cart Velocity</span><span class="state-val" id="sVel">0.00</span></div>
+                <div class="state-row"><span class="state-name">Pole Angle</span><span class="state-val" id="sAngle">0.0°</span></div>
+                <div class="state-row"><span class="state-name">Angular Velocity</span><span class="state-val" id="sAngVel">0.00</span></div>
+            </div>
+            <div class="q-display">
+                <div class="q-item" id="qLeft">
+                    <div class="dir">← PUSH LEFT</div>
+                    <div class="val">0.00</div>
+                </div>
+                <div class="q-item" id="qRight">
+                    <div class="dir">PUSH RIGHT →</div>
+                    <div class="val">0.00</div>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:auto;">
+            <h3>Session Stats</h3>
+            <div class="stats-grid">
+                <div class="stat-box warn">
+                    <div class="value" id="statEpisodes">0</div>
+                    <div class="label">Episodes</div>
+                </div>
+                <div class="stat-box success">
+                    <div class="value" id="statAvgSteps">0</div>
+                    <div class="label">Avg Steps</div>
+                </div>
+                <div class="stat-box cyan">
+                    <div class="value" id="statSolved">0</div>
+                    <div class="label">Solved (200+)</div>
+                </div>
+                <div class="stat-box danger">
+                    <div class="value" id="statFalls">0</div>
+                    <div class="label">Falls</div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="chartCanvas" width="300" height="60"></canvas>
+            </div>
+            <div style="font-size:0.6rem; color:#555; text-align:center; margin-top:4px;">Steps per Episode (last 100)</div>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <canvas id="gameCanvas" width="800" height="500"></canvas>
+        
+        <div class="hud-overlay">
+            <div class="hud-item">
+                <div class="hud-label">Episode</div>
+                <div class="hud-val" id="hudEpisode">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Steps</div>
+                <div class="hud-val" id="hudSteps" style="color: var(--success)">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Angle</div>
+                <div class="hud-val" id="hudAngle">0.0°</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">ε</div>
+                <div class="hud-val" id="hudEps">50%</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Status</div>
+                <div class="hud-val" id="hudStatus" style="color: var(--success)">BALANCING</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="notification" id="notification"></div>
+
+    <script>
+/* ===== CART POLE RL ===== */
+/* Classic control problem: Balance a pole on a cart by pushing left or right */
+
+// Canvas
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const chartCanvas = document.getElementById('chartCanvas');
+const chartCtx = chartCanvas.getContext('2d');
+
+// Physics constants (OpenAI Gym standard)
+const GRAVITY = 9.8;
+const CART_MASS = 1.0;
+const POLE_MASS = 0.1;
+const TOTAL_MASS = CART_MASS + POLE_MASS;
+const POLE_LENGTH = 0.5; // Half the pole length
+const POLE_MASS_LENGTH = POLE_MASS * POLE_LENGTH;
+const FORCE_MAG = 10.0;
+const TAU = 0.02; // Time step
+
+// Failure thresholds
+const ANGLE_THRESHOLD = 12 * Math.PI / 180; // 12 degrees
+const POSITION_THRESHOLD = 2.4;
+const MAX_STEPS = 500; // Solved if reaches this
+
+// State discretization (for Q-table)
+const BUCKETS = {
+    position: 6,
+    velocity: 6,
+    angle: 12,
+    angularVelocity: 12
+};
+
+// State bounds for discretization
+const BOUNDS = {
+    position: [-2.4, 2.4],
+    velocity: [-3, 3],
+    angle: [-ANGLE_THRESHOLD * 2, ANGLE_THRESHOLD * 2],
+    angularVelocity: [-3, 3]
+};
+
+// State variables
+let state = {
+    x: 0,        // Cart position
+    xDot: 0,     // Cart velocity
+    theta: 0,    // Pole angle (radians, 0 = upright)
+    thetaDot: 0  // Pole angular velocity
+};
+
+// Learning
+let qTable = {};
+let params = {
+    epsilon: 0.5,
+    alpha: 0.2,
+    gamma: 0.99
+};
+
+// Stats
+let episodeCount = 0;
+let stepCount = 0;
+let totalSteps = 0;
+let recordSteps = 0;
+let solvedCount = 0;
+let fallCount = 0;
+let stepHistory = [];
+
+// Control
+let isPaused = false;
+let isWarp = false;
+let warpMultiplier = 100;
+let lastTime = 0;
+let animationId;
+
+/* ===== INITIALIZATION ===== */
+function init() {
+    resetEpisode();
+    loop();
+}
+
+function resetEpisode() {
+    // Random small initial state
+    state.x = (Math.random() - 0.5) * 0.1;
+    state.xDot = (Math.random() - 0.5) * 0.1;
+    state.theta = (Math.random() - 0.5) * 0.1;
+    state.thetaDot = (Math.random() - 0.5) * 0.1;
+    stepCount = 0;
+    updateHUD();
+}
+
+function resetBrain() {
+    qTable = {};
+    stepHistory = [];
+    episodeCount = 0;
+    totalSteps = 0;
+    recordSteps = 0;
+    solvedCount = 0;
+    fallCount = 0;
+    params.epsilon = 0.5;
+    document.getElementById('valEps').innerText = '50%';
+    document.getElementById('hudEps').innerText = '50%';
+    document.getElementById('recordScore').innerText = '0';
+    resetEpisode();
+    updateStats();
+    showNotification('AI brain wiped!', 'danger');
+}
+
+/* ===== STATE DISCRETIZATION ===== */
+function discretize(value, bounds, buckets) {
+    const [min, max] = bounds;
+    const range = max - min;
+    const scaled = (value - min) / range;
+    const bucket = Math.floor(scaled * buckets);
+    return Math.max(0, Math.min(buckets - 1, bucket));
+}
+
+function getStateKey() {
+    const p = discretize(state.x, BOUNDS.position, BUCKETS.position);
+    const v = discretize(state.xDot, BOUNDS.velocity, BUCKETS.velocity);
+    const a = discretize(state.theta, BOUNDS.angle, BUCKETS.angle);
+    const av = discretize(state.thetaDot, BOUNDS.angularVelocity, BUCKETS.angularVelocity);
+    return `${p}_${v}_${a}_${av}`;
+}
+
+/* ===== Q-LEARNING ===== */
+function getQValues(stateKey) {
+    if (!qTable[stateKey]) {
+        qTable[stateKey] = [0, 0]; // [left, right]
+    }
+    return qTable[stateKey];
+}
+
+function chooseAction(stateKey) {
+    if (Math.random() < params.epsilon) {
+        return Math.random() < 0.5 ? 0 : 1;
+    }
+    const qValues = getQValues(stateKey);
+    if (qValues[0] === qValues[1]) {
+        return Math.random() < 0.5 ? 0 : 1;
+    }
+    return qValues[0] > qValues[1] ? 0 : 1;
+}
+
+function updateQValue(stateKey, action, reward, nextStateKey, done) {
+    const qValues = getQValues(stateKey);
+    const nextQValues = getQValues(nextStateKey);
+    
+    const maxNextQ = done ? 0 : Math.max(...nextQValues);
+    const newQ = qValues[action] + params.alpha * (reward + params.gamma * maxNextQ - qValues[action]);
+    
+    qTable[stateKey][action] = newQ;
+}
+
+/* ===== PHYSICS SIMULATION ===== */
+function step(action) {
+    // Apply force
+    const force = action === 0 ? -FORCE_MAG : FORCE_MAG;
+    
+    // Physics equations (Euler integration)
+    const cosTheta = Math.cos(state.theta);
+    const sinTheta = Math.sin(state.theta);
+    
+    const temp = (force + POLE_MASS_LENGTH * state.thetaDot * state.thetaDot * sinTheta) / TOTAL_MASS;
+    
+    const thetaAcc = (GRAVITY * sinTheta - cosTheta * temp) / 
+                     (POLE_LENGTH * (4.0/3.0 - POLE_MASS * cosTheta * cosTheta / TOTAL_MASS));
+    
+    const xAcc = temp - POLE_MASS_LENGTH * thetaAcc * cosTheta / TOTAL_MASS;
+    
+    // Update state
+    state.x += TAU * state.xDot;
+    state.xDot += TAU * xAcc;
+    state.theta += TAU * state.thetaDot;
+    state.thetaDot += TAU * thetaAcc;
+    
+    stepCount++;
+    totalSteps++;
+}
+
+function isDone() {
+    return Math.abs(state.x) > POSITION_THRESHOLD || 
+           Math.abs(state.theta) > ANGLE_THRESHOLD ||
+           stepCount >= MAX_STEPS;
+}
+
+function getReward() {
+    // Reward shaping: reward for being upright and centered
+    if (Math.abs(state.theta) > ANGLE_THRESHOLD || Math.abs(state.x) > POSITION_THRESHOLD) {
+        return -100; // Big penalty for failure
+    }
+    
+    // Small reward for each step survived
+    // Bonus for being centered and upright
+    const angleBonus = 1 - (Math.abs(state.theta) / ANGLE_THRESHOLD);
+    const positionBonus = 1 - (Math.abs(state.x) / POSITION_THRESHOLD);
+    
+    return 1 + angleBonus * 0.5 + positionBonus * 0.5;
+}
+
+/* ===== MAIN STEP ===== */
+function gameStep() {
+    const stateKey = getStateKey();
+    const action = chooseAction(stateKey);
+    
+    step(action);
+    
+    const done = isDone();
+    const reward = getReward();
+    const nextStateKey = getStateKey();
+    
+    updateQValue(stateKey, action, reward, nextStateKey, done);
+    
+    // Update displays
+    updateStateDisplay(stateKey, action);
+    
+    if (done) {
+        endEpisode();
+    }
+    
+    updateHUD();
+}
+
+function endEpisode() {
+    episodeCount++;
+    stepHistory.push(stepCount);
+    if (stepHistory.length > 100) stepHistory.shift();
+    
+    if (stepCount >= MAX_STEPS) {
+        solvedCount++;
+        showNotification(`SOLVED! ${stepCount} steps!`, 'success');
+    } else {
+        fallCount++;
+    }
+    
+    if (stepCount > recordSteps) {
+        recordSteps = stepCount;
+        document.getElementById('recordScore').innerText = recordSteps;
+    }
+    
+    // Epsilon decay
+    if (document.getElementById('autoDecayToggle').checked && params.epsilon > 0.01) {
+        params.epsilon *= 0.995;
+        document.getElementById('valEps').innerText = Math.round(params.epsilon * 100) + '%';
+        document.getElementById('hudEps').innerText = Math.round(params.epsilon * 100) + '%';
+    }
+    
+    updateStats();
+    resetEpisode();
+}
+
+/* ===== RENDERING ===== */
+function render() {
+    ctx.fillStyle = '#0f111a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw ground
+    const groundY = canvas.height - 80;
+    ctx.fillStyle = '#1a1d29';
+    ctx.fillRect(0, groundY, canvas.width, 80);
+    
+    // Draw track
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(50, groundY);
+    ctx.lineTo(canvas.width - 50, groundY);
+    ctx.stroke();
+    
+    // Draw boundary markers
+    const centerX = canvas.width / 2;
+    const scale = 150; // pixels per meter
+    
+    ctx.strokeStyle = '#ff4455';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    
+    const leftBound = centerX - POSITION_THRESHOLD * scale;
+    const rightBound = centerX + POSITION_THRESHOLD * scale;
+    
+    ctx.beginPath();
+    ctx.moveTo(leftBound, groundY - 100);
+    ctx.lineTo(leftBound, groundY);
+    ctx.stroke();
+    
+    ctx.beginPath();
+    ctx.moveTo(rightBound, groundY - 100);
+    ctx.lineTo(rightBound, groundY);
+    ctx.stroke();
+    
+    ctx.setLineDash([]);
+    
+    // Cart position
+    const cartX = centerX + state.x * scale;
+    const cartY = groundY;
+    const cartWidth = 60;
+    const cartHeight = 30;
+    
+    // Draw cart shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(cartX - cartWidth/2 + 5, cartY - cartHeight + 5, cartWidth, cartHeight);
+    
+    // Draw cart
+    const cartGradient = ctx.createLinearGradient(cartX - cartWidth/2, cartY - cartHeight, cartX - cartWidth/2, cartY);
+    cartGradient.addColorStop(0, '#4a5568');
+    cartGradient.addColorStop(1, '#2d3748');
+    ctx.fillStyle = cartGradient;
+    ctx.fillRect(cartX - cartWidth/2, cartY - cartHeight, cartWidth, cartHeight);
+    
+    // Cart border
+    ctx.strokeStyle = '#718096';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cartX - cartWidth/2, cartY - cartHeight, cartWidth, cartHeight);
+    
+    // Draw wheels
+    ctx.fillStyle = '#1a202c';
+    ctx.beginPath();
+    ctx.arc(cartX - 20, cartY, 8, 0, Math.PI * 2);
+    ctx.arc(cartX + 20, cartY, 8, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Draw pole
+    const poleLength = POLE_LENGTH * 2 * scale; // Full pole length in pixels
+    const poleEndX = cartX + Math.sin(state.theta) * poleLength;
+    const poleEndY = cartY - cartHeight - Math.cos(state.theta) * poleLength;
+    
+    // Pole shadow
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(cartX + 3, cartY - cartHeight + 3);
+    ctx.lineTo(poleEndX + 3, poleEndY + 3);
+    ctx.stroke();
+    
+    // Pole gradient based on angle danger
+    const angleDanger = Math.abs(state.theta) / ANGLE_THRESHOLD;
+    let poleColor;
+    if (angleDanger < 0.5) {
+        poleColor = '#f59e0b'; // Orange - safe
+    } else if (angleDanger < 0.8) {
+        poleColor = '#f97316'; // Orange-red - warning
+    } else {
+        poleColor = '#ff4455'; // Red - danger
+    }
+    
+    ctx.strokeStyle = poleColor;
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cartX, cartY - cartHeight);
+    ctx.lineTo(poleEndX, poleEndY);
+    ctx.stroke();
+    
+    // Pole tip
+    ctx.fillStyle = poleColor;
+    ctx.beginPath();
+    ctx.arc(poleEndX, poleEndY, 8, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Pivot point
+    ctx.fillStyle = '#718096';
+    ctx.beginPath();
+    ctx.arc(cartX, cartY - cartHeight, 6, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Draw force arrow if action is being taken
+    const qValues = getQValues(getStateKey());
+    const bestAction = qValues[0] > qValues[1] ? 0 : 1;
+    
+    ctx.fillStyle = 'rgba(0, 212, 255, 0.8)';
+    ctx.font = 'bold 24px Arial';
+    ctx.textAlign = 'center';
+    
+    if (bestAction === 0) {
+        // Left arrow
+        ctx.fillText('◀', cartX - 50, cartY - cartHeight/2);
+    } else {
+        // Right arrow
+        ctx.fillText('▶', cartX + 50, cartY - cartHeight/2);
+    }
+    
+    // Draw angle safe zone indicator
+    const safeAngle = ANGLE_THRESHOLD * 0.7;
+    ctx.strokeStyle = 'rgba(0, 255, 136, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 3]);
+    
+    // Left safe angle line
+    const safeLeftX = cartX + Math.sin(-safeAngle) * poleLength * 0.5;
+    const safeLeftY = cartY - cartHeight - Math.cos(-safeAngle) * poleLength * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(cartX, cartY - cartHeight);
+    ctx.lineTo(safeLeftX, safeLeftY);
+    ctx.stroke();
+    
+    // Right safe angle line
+    const safeRightX = cartX + Math.sin(safeAngle) * poleLength * 0.5;
+    const safeRightY = cartY - cartHeight - Math.cos(safeAngle) * poleLength * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(cartX, cartY - cartHeight);
+    ctx.lineTo(safeRightX, safeRightY);
+    ctx.stroke();
+    
+    ctx.setLineDash([]);
+    
+    // Draw angle arc
+    ctx.strokeStyle = angleDanger < 0.5 ? '#00ff88' : (angleDanger < 0.8 ? '#f59e0b' : '#ff4455');
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cartX, cartY - cartHeight, 30, -Math.PI/2, -Math.PI/2 + state.theta, state.theta < 0);
+    ctx.stroke();
+    
+    // Update angle needle in sidebar
+    document.getElementById('angleNeedle').style.transform = `translateX(-50%) rotate(${state.theta * 180 / Math.PI}deg)`;
+}
+
+/* ===== UI UPDATES ===== */
+function updateHUD() {
+    document.getElementById('hudEpisode').innerText = episodeCount;
+    document.getElementById('hudSteps').innerText = stepCount;
+    document.getElementById('hudAngle').innerText = (state.theta * 180 / Math.PI).toFixed(1) + '°';
+    
+    const status = stepCount >= MAX_STEPS ? 'SOLVED!' : (isDone() ? 'FALLEN' : 'BALANCING');
+    const statusEl = document.getElementById('hudStatus');
+    statusEl.innerText = status;
+    statusEl.style.color = status === 'SOLVED!' ? 'var(--success)' : (status === 'FALLEN' ? 'var(--danger)' : 'var(--accent)');
+}
+
+function updateStateDisplay(stateKey, action) {
+    document.getElementById('sPos').innerText = state.x.toFixed(2);
+    document.getElementById('sVel').innerText = state.xDot.toFixed(2);
+    document.getElementById('sAngle').innerText = (state.theta * 180 / Math.PI).toFixed(1) + '°';
+    document.getElementById('sAngVel').innerText = state.thetaDot.toFixed(2);
+    
+    const qValues = getQValues(stateKey);
+    const maxQ = Math.max(...qValues);
+    
+    const leftEl = document.getElementById('qLeft');
+    const rightEl = document.getElementById('qRight');
+    
+    leftEl.querySelector('.val').innerText = qValues[0].toFixed(2);
+    rightEl.querySelector('.val').innerText = qValues[1].toFixed(2);
+    
+    leftEl.className = 'q-item' + (qValues[0] === maxQ && qValues[0] !== qValues[1] ? ' best' : '');
+    rightEl.className = 'q-item' + (qValues[1] === maxQ && qValues[0] !== qValues[1] ? ' best' : '');
+}
+
+function updateStats() {
+    document.getElementById('statEpisodes').innerText = episodeCount;
+    document.getElementById('statSolved').innerText = solvedCount;
+    document.getElementById('statFalls').innerText = fallCount;
+    
+    if (stepHistory.length > 0) {
+        const avg = stepHistory.reduce((a, b) => a + b, 0) / stepHistory.length;
+        document.getElementById('statAvgSteps').innerText = Math.round(avg);
+    }
+    
+    drawChart();
+}
+
+function drawChart() {
+    chartCtx.fillStyle = '#0a0c12';
+    chartCtx.fillRect(0, 0, chartCanvas.width, chartCanvas.height);
+    
+    if (stepHistory.length < 2) return;
+    
+    const maxSteps = Math.max(...stepHistory, MAX_STEPS);
+    const w = chartCanvas.width;
+    const h = chartCanvas.height;
+    
+    // Draw solved line
+    const solvedY = h - (MAX_STEPS / maxSteps) * h * 0.9 - 5;
+    chartCtx.strokeStyle = 'rgba(0, 255, 136, 0.3)';
+    chartCtx.lineWidth = 1;
+    chartCtx.setLineDash([3, 3]);
+    chartCtx.beginPath();
+    chartCtx.moveTo(0, solvedY);
+    chartCtx.lineTo(w, solvedY);
+    chartCtx.stroke();
+    chartCtx.setLineDash([]);
+    
+    // Draw history
+    chartCtx.strokeStyle = '#f59e0b';
+    chartCtx.lineWidth = 1.5;
+    chartCtx.beginPath();
+    
+    for (let i = 0; i < stepHistory.length; i++) {
+        const x = (i / (stepHistory.length - 1)) * w;
+        const y = h - (stepHistory[i] / maxSteps) * h * 0.9 - 5;
+        
+        if (i === 0) chartCtx.moveTo(x, y);
+        else chartCtx.lineTo(x, y);
+    }
+    chartCtx.stroke();
+    
+    // Fill under
+    chartCtx.lineTo(w, h);
+    chartCtx.lineTo(0, h);
+    chartCtx.closePath();
+    chartCtx.fillStyle = 'rgba(245, 158, 11, 0.1)';
+    chartCtx.fill();
+}
+
+/* ===== CONTROLS ===== */
+function togglePause() {
+    isPaused = !isPaused;
+    document.getElementById('btnPause').innerText = isPaused ? '▶️ PLAY' : '⏸️ PAUSE';
+    document.getElementById('btnPause').classList.toggle('active', !isPaused);
+}
+
+function toggleWarp() {
+    isWarp = !isWarp;
+    document.getElementById('btnWarp').classList.toggle('active', isWarp);
+    showNotification(isWarp ? `WARP SPEED ${warpMultiplier}x!` : 'Normal speed', 'success');
+}
+
+function updateParam(param, value) {
+    if (param === 'epsilon') {
+        params.epsilon = value / 100;
+        document.getElementById('valEps').innerText = value + '%';
+        document.getElementById('hudEps').innerText = value + '%';
+    } else if (param === 'alpha') {
+        params.alpha = value / 100;
+        document.getElementById('valAlpha').innerText = (value / 100).toFixed(2);
+    } else if (param === 'gamma') {
+        params.gamma = value / 100;
+        document.getElementById('valGamma').innerText = (value / 100).toFixed(2);
+    }
+}
+
+function toggleSection(header) {
+    header.classList.toggle('collapsed');
+    header.nextElementSibling.classList.toggle('collapsed');
+}
+
+function showNotification(text, type) {
+    const notification = document.getElementById('notification');
+    notification.textContent = text;
+    notification.className = 'notification ' + type + ' show';
+    setTimeout(() => notification.classList.remove('show'), 1500);
+}
+
+/* ===== MAIN LOOP ===== */
+function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const delta = timestamp - lastTime;
+    
+    const stepsPerFrame = isWarp ? warpMultiplier : 1;
+    const interval = isWarp ? 0 : 20; // ~50 FPS normal, max speed in warp
+    
+    if (!isPaused && delta >= interval) {
+        for (let i = 0; i < stepsPerFrame; i++) {
+            gameStep();
+        }
+        lastTime = timestamp;
+    }
+    
+    render();
+    animationId = requestAnimationFrame(loop);
+}
+
+// Start!
+init();
+    </script>
+</body>
+</html>

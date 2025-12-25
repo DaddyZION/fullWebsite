@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SUPER JETPACK CAT</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #020010;
+            font-family: 'Verdana', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas { display: block; }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            font-size: 30px;
+            font-weight: bold;
+            text-shadow: 4px 4px 0px #ff00de;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #start-msg {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 40px;
+            text-align: center;
+            text-shadow: 0 0 20px #00f2ff;
+            pointer-events: none;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -50%) scale(1.1); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+
+<div id="ui">FISH: <span id="score">0</span></div>
+<div id="start-msg">CLICK & HOLD TO FLY! 🐱</div>
+<canvas id="game"></canvas>
+
+<script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const startMsg = document.getElementById('start-msg');
+
+    let width, height;
+    let frame = 0;
+    let score = 0;
+    let gameRunning = false;
+    let speed = 6;
+    let particles = [];
+    let items = [];
+    let buildings = [];
+
+    // The Hero
+    const cat = {
+        x: 100,
+        y: 200,
+        vy: 0,
+        radius: 30,
+        flying: false,
+        angle: 0
+    };
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        // Generate initial skyline
+        buildings = [];
+        for(let i=0; i<width/50 + 2; i++) {
+            addBuilding(i * 100);
+        }
+    }
+    window.addEventListener('resize', resize);
+
+    // Controls
+    function startFly() {
+        cat.flying = true;
+        gameRunning = true;
+        startMsg.style.display = 'none';
+    }
+    function endFly() {
+        cat.flying = false;
+    }
+
+    window.addEventListener('mousedown', startFly);
+    window.addEventListener('mouseup', endFly);
+    window.addEventListener('touchstart', (e) => { e.preventDefault(); startFly(); }, {passive: false});
+    window.addEventListener('touchend', (e) => { e.preventDefault(); endFly(); });
+
+    // Generators
+    function addBuilding(xOffset) {
+        let h = Math.random() * 200 + 100;
+        buildings.push({
+            x: xOffset,
+            w: 90,
+            h: h,
+            color: `hsl(${250 + Math.random()*40}, 60%, ${10 + Math.random()*10}%)` // Dark purple/blue
+        });
+    }
+
+    function createParticles(x, y, type) {
+        let count = type === 'fire' ? 2 : 15;
+        for(let i=0; i<count; i++) {
+            particles.push({
+                x: x, y: y,
+                vx: (Math.random() - 0.5) * (type === 'fire' ? 2 : 10),
+                vy: (Math.random() - 0.5) * (type === 'fire' ? 5 : 10),
+                life: 1.0,
+                type: type,
+                color: type === 'fire' ? ['#ff0', '#f00', '#ffa500'][Math.floor(Math.random()*3)] : '#00f2ff'
+            });
+        }
+    }
+
+    function spawnItem() {
+        let isBad = Math.random() < 0.3; // 30% chance of zapper
+        items.push({
+            x: width,
+            y: Math.random() * (height - 100) + 50,
+            type: isBad ? 'zap' : 'fish',
+            size: isBad ? 40 : 30,
+            active: true
+        });
+    }
+
+    function update() {
+        ctx.clearRect(0, 0, width, height);
+        
+        // 1. Draw Background (Sky)
+        let gradient = ctx.createLinearGradient(0, 0, 0, height);
+        gradient.addColorStop(0, "#1a0b2e");
+        gradient.addColorStop(1, "#4f0f4a");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, width, height);
+
+        // 2. Parallax Buildings (Background)
+        if(gameRunning) {
+            // Remove offscreen buildings
+            if(buildings[0].x + buildings[0].w < 0) {
+                buildings.shift();
+                addBuilding(buildings[buildings.length-1].x + 100);
+            }
+            // Move buildings
+            buildings.forEach(b => {
+                b.x -= speed * 0.3; // Move slower for depth
+                ctx.fillStyle = b.color;
+                ctx.fillRect(b.x, height - b.h, b.w, b.h);
+                
+                // Windows
+                ctx.fillStyle = "rgba(255, 255, 0, 0.1)";
+                ctx.fillRect(b.x + 10, height - b.h + 10, 10, 10);
+                ctx.fillRect(b.x + 30, height - b.h + 40, 10, 10);
+            });
+        }
+
+        // 3. Player Physics
+        if(gameRunning) {
+            if(cat.flying) {
+                cat.vy -= 0.6; // Thrust
+                cat.angle = -20;
+                // Jetpack Fire
+                createParticles(cat.x - 20, cat.y + 10, 'fire');
+            } else {
+                cat.vy += 0.4; // Gravity
+                cat.angle += 2;
+            }
+            cat.y += cat.vy;
+
+            // Floor/Ceiling collision
+            if(cat.y > height - 30) { cat.y = height - 30; cat.vy = -10; } // Bounce floor
+            if(cat.y < 30) { cat.y = 30; cat.vy = 0; } // Hit ceiling
+            
+            // Cap Angle
+            if(cat.angle > 30) cat.angle = 30;
+        } else {
+            // Hover animation when idle
+            cat.y = height/2 + Math.sin(frame/20)*20;
+        }
+
+        // 4. Draw Player
+        ctx.save();
+        ctx.translate(cat.x, cat.y);
+        ctx.rotate(cat.angle * Math.PI / 180);
+        
+        // Jetpack
+        ctx.fillStyle = "#888";
+        ctx.fillRect(-25, 0, 15, 25);
+        
+        // Cat Emoji
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = "white";
+        ctx.font = "60px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("🐱", 0, 0);
+        
+        // Goggles (Just a blue rect over eyes)
+        ctx.fillStyle = "#00f2ff";
+        ctx.fillRect(5, -10, 20, 8);
+        
+        ctx.restore();
+
+        // 5. Items (Fish & Zappers)
+        if(gameRunning && frame % 60 === 0) spawnItem();
+
+        for(let i = items.length - 1; i >= 0; i--) {
+            let item = items[i];
+            item.x -= speed;
+
+            // Collision
+            let dx = cat.x - item.x;
+            let dy = cat.y - item.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+
+            if(item.active && dist < cat.radius + item.size/2) {
+                if(item.type === 'fish') {
+                    score += 1;
+                    scoreEl.innerText = score;
+                    createParticles(item.x, item.y, 'sparkle');
+                    // Floating text
+                    ctx.fillStyle = "white";
+                    ctx.fillText("YUM!", item.x, item.y);
+                } else {
+                    // Zap collision
+                    cat.vy = 10; // Knock down
+                    cat.x -= 5;
+                    createParticles(cat.x, cat.y, 'fire');
+                    if(cat.x < 50) cat.x = 50; // Don't die, just push back
+                }
+                item.active = false;
+            }
+
+            // Draw Item
+            if(item.active) {
+                ctx.shadowBlur = 10;
+                ctx.font = "40px Arial";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                
+                if(item.type === 'fish') {
+                    ctx.shadowColor = "yellow";
+                    ctx.fillText("🐟", item.x, item.y);
+                } else {
+                    ctx.shadowColor = "red";
+                    // Rotate zapper
+                    ctx.save();
+                    ctx.translate(item.x, item.y);
+                    ctx.rotate(frame * 0.1);
+                    ctx.fillText("⚡", 0, 0);
+                    ctx.restore();
+                }
+            }
+            
+            if(item.x < -50) items.splice(i, 1);
+        }
+        
+        // Recover position slowly if pushed back
+        if(cat.x < 100) cat.x += 0.5;
+
+        // 6. Particles
+        for(let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.03;
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.type === 'fire' ? Math.random()*8 : 3, 0, Math.PI*2);
+            ctx.fill();
+            if(p.life <= 0) particles.splice(i, 1);
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+
+        frame++;
+        requestAnimationFrame(update);
+    }
+
+    resize();
+    update();
+
+</script>
+</body>
+</html>

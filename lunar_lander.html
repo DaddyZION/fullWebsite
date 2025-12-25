@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lunar Lander - Neuroevolution</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        body {
+            margin: 0;
+            background: linear-gradient(135deg, #0a0a1a 0%, #1a1a3a 50%, #0a0a2a 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            color: #e0e0e0;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        h1 {
+            text-align: center;
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #7c3aed, #f472b6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+            font-size: 1.1rem;
+        }
+        
+        .game-area {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        .canvas-container {
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 15px;
+            padding: 15px;
+            box-shadow: 0 0 30px rgba(0, 212, 255, 0.2);
+        }
+        
+        canvas {
+            display: block;
+            border-radius: 10px;
+        }
+        
+        .controls {
+            background: rgba(30, 30, 50, 0.8);
+            border-radius: 15px;
+            padding: 20px;
+            width: 320px;
+            backdrop-filter: blur(10px);
+        }
+        
+        .control-group {
+            margin-bottom: 20px;
+        }
+        
+        .control-group h3 {
+            margin: 0 0 15px 0;
+            color: #00d4ff;
+            font-size: 1rem;
+            border-bottom: 1px solid rgba(0, 212, 255, 0.3);
+            padding-bottom: 8px;
+        }
+        
+        .slider-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        
+        .slider-row label {
+            flex: 1;
+            font-size: 0.9rem;
+        }
+        
+        .slider-row input[type="range"] {
+            width: 120px;
+            margin: 0 10px;
+            accent-color: #7c3aed;
+        }
+        
+        .slider-row span {
+            min-width: 50px;
+            text-align: right;
+            font-family: monospace;
+            color: #00d4ff;
+        }
+        
+        .btn {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 10px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: 600;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #7c3aed, #5b21b6);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(124, 58, 237, 0.4);
+        }
+        
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #e0e0e0;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        
+        .stat-box {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        
+        .stat-box .value {
+            font-size: 1.4rem;
+            font-weight: bold;
+            color: #00d4ff;
+            font-family: monospace;
+        }
+        
+        .stat-box .label {
+            font-size: 0.75rem;
+            color: #888;
+            text-transform: uppercase;
+        }
+        
+        .nn-canvas {
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 10px;
+            margin-top: 15px;
+        }
+        
+        .technique-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 15px;
+        }
+        
+        .badge {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        
+        .badge-neat { background: rgba(124, 58, 237, 0.3); color: #a78bfa; border: 1px solid #7c3aed; }
+        .badge-genetic { background: rgba(244, 114, 182, 0.3); color: #f472b6; border: 1px solid #ec4899; }
+        .badge-elitism { background: rgba(0, 212, 255, 0.3); color: #00d4ff; border: 1px solid #0891b2; }
+        .badge-parallel { background: rgba(34, 197, 94, 0.3); color: #4ade80; border: 1px solid #22c55e; }
+        
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-top: 10px;
+            font-size: 0.8rem;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+        }
+        
+        .reward-chart {
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 10px;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+    <nav class="main-nav">
+        <a href="index.html">Home</a>
+        <a href="NN visualiser.html">Neural Network</a>
+        <a href="RL vis.html">RL Visualizer</a>
+        <a href="snake_rl.html">Snake RL</a>
+        <a href="snake_dqn.html">Snake DQN</a>
+        <a href="lunar_lander.html" class="active">Lunar Lander</a>
+        <a href="pong.html">Pong AI</a>
+        <a href="flappy_ai.html">Flappy AI</a>
+    </nav>
+
+    <div class="container">
+        <h1>🚀 Lunar Lander</h1>
+        <p class="subtitle">Neuroevolution - Genetic Algorithm + Neural Networks</p>
+        
+        <div class="technique-badges" style="justify-content: center;">
+            <span class="badge badge-neat">Neural Evolution</span>
+            <span class="badge badge-genetic">Genetic Algorithm</span>
+            <span class="badge badge-elitism">Elitism</span>
+            <span class="badge badge-parallel">Parallel Simulation</span>
+        </div>
+        
+        <div class="game-area">
+            <div>
+                <div class="canvas-container">
+                    <canvas id="gameCanvas" width="700" height="500"></canvas>
+                </div>
+                <div class="legend">
+                    <div class="legend-item"><div class="legend-color" style="background: #4ade80;"></div> Safe Landing Zone</div>
+                    <div class="legend-item"><div class="legend-color" style="background: #ef4444;"></div> Danger Zone</div>
+                    <div class="legend-item"><div class="legend-color" style="background: #facc15;"></div> Thrust</div>
+                </div>
+            </div>
+            
+            <div class="controls">
+                <div class="control-group">
+                    <h3>📊 Statistics</h3>
+                    <div class="stats-grid">
+                        <div class="stat-box">
+                            <div class="value" id="generation">0</div>
+                            <div class="label">Generation</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="value" id="bestFitness">0</div>
+                            <div class="label">Best Fitness</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="value" id="avgFitness">0</div>
+                            <div class="label">Avg Fitness</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="value" id="landings">0</div>
+                            <div class="label">Landings</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="value" id="alive">0</div>
+                            <div class="label">Alive</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="value" id="allTimeBest">0</div>
+                            <div class="label">All-Time Best</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>⚙️ Evolution Settings</h3>
+                    <div class="slider-row">
+                        <label>Population</label>
+                        <input type="range" id="popSlider" min="10" max="100" value="50">
+                        <span id="popVal">50</span>
+                    </div>
+                    <div class="slider-row">
+                        <label>Mutation Rate</label>
+                        <input type="range" id="mutSlider" min="1" max="50" value="15">
+                        <span id="mutVal">15%</span>
+                    </div>
+                    <div class="slider-row">
+                        <label>Elitism</label>
+                        <input type="range" id="eliteSlider" min="1" max="20" value="5">
+                        <span id="eliteVal">5</span>
+                    </div>
+                    <div class="slider-row">
+                        <label>Speed</label>
+                        <input type="range" id="speedSlider" min="1" max="20" value="1">
+                        <span id="speedVal">1x</span>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>🎮 Controls</h3>
+                    <button class="btn btn-primary" id="trainBtn">▶ Start Evolution</button>
+                    <button class="btn btn-secondary" id="resetBtn">↻ Reset Population</button>
+                    <button class="btn btn-secondary" id="bestBtn">👑 Show Best Only</button>
+                </div>
+                
+                <div class="control-group">
+                    <h3>🧠 Best Neural Network</h3>
+                    <canvas id="nnCanvas" class="nn-canvas" width="290" height="120"></canvas>
+                </div>
+                
+                <div class="control-group">
+                    <h3>📈 Fitness History</h3>
+                    <canvas id="chartCanvas" class="reward-chart" width="290" height="100"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // ==================== SIMPLE NEURAL NETWORK ====================
+    class NeuralNetwork {
+        constructor(topology = [8, 16, 16, 4]) {
+            this.topology = topology;
+            this.weights = [];
+            this.biases = [];
+            
+            // Initialize weights and biases
+            for (let i = 0; i < topology.length - 1; i++) {
+                const fanIn = topology[i];
+                const fanOut = topology[i + 1];
+                // Xavier initialization
+                const scale = Math.sqrt(2 / (fanIn + fanOut));
+                
+                const layerWeights = [];
+                for (let j = 0; j < fanIn; j++) {
+                    const row = [];
+                    for (let k = 0; k < fanOut; k++) {
+                        row.push((Math.random() * 2 - 1) * scale);
+                    }
+                    layerWeights.push(row);
+                }
+                this.weights.push(layerWeights);
+                
+                const layerBiases = [];
+                for (let k = 0; k < fanOut; k++) {
+                    layerBiases.push((Math.random() * 2 - 1) * 0.1);
+                }
+                this.biases.push(layerBiases);
+            }
+        }
+        
+        forward(inputs) {
+            let activations = [...inputs];
+            this.layerOutputs = [activations];
+            
+            for (let l = 0; l < this.weights.length; l++) {
+                const newActivations = [];
+                for (let j = 0; j < this.biases[l].length; j++) {
+                    let sum = this.biases[l][j];
+                    for (let i = 0; i < activations.length; i++) {
+                        sum += activations[i] * this.weights[l][i][j];
+                    }
+                    // ReLU for hidden, tanh for output
+                    if (l < this.weights.length - 1) {
+                        newActivations.push(Math.max(0, sum));
+                    } else {
+                        newActivations.push(Math.tanh(sum));
+                    }
+                }
+                activations = newActivations;
+                this.layerOutputs.push(activations);
+            }
+            
+            return activations;
+        }
+        
+        clone() {
+            const nn = new NeuralNetwork(this.topology);
+            for (let l = 0; l < this.weights.length; l++) {
+                for (let i = 0; i < this.weights[l].length; i++) {
+                    for (let j = 0; j < this.weights[l][i].length; j++) {
+                        nn.weights[l][i][j] = this.weights[l][i][j];
+                    }
+                }
+                for (let j = 0; j < this.biases[l].length; j++) {
+                    nn.biases[l][j] = this.biases[l][j];
+                }
+            }
+            return nn;
+        }
+        
+        mutate(rate) {
+            for (let l = 0; l < this.weights.length; l++) {
+                for (let i = 0; i < this.weights[l].length; i++) {
+                    for (let j = 0; j < this.weights[l][i].length; j++) {
+                        if (Math.random() < rate) {
+                            this.weights[l][i][j] += (Math.random() * 2 - 1) * 0.5;
+                        }
+                    }
+                }
+                for (let j = 0; j < this.biases[l].length; j++) {
+                    if (Math.random() < rate) {
+                        this.biases[l][j] += (Math.random() * 2 - 1) * 0.3;
+                    }
+                }
+            }
+        }
+        
+        crossover(other) {
+            const child = this.clone();
+            for (let l = 0; l < this.weights.length; l++) {
+                for (let i = 0; i < this.weights[l].length; i++) {
+                    for (let j = 0; j < this.weights[l][i].length; j++) {
+                        if (Math.random() < 0.5) {
+                            child.weights[l][i][j] = other.weights[l][i][j];
+                        }
+                    }
+                }
+                for (let j = 0; j < this.biases[l].length; j++) {
+                    if (Math.random() < 0.5) {
+                        child.biases[l][j] = other.biases[l][j];
+                    }
+                }
+            }
+            return child;
+        }
+    }
+    
+    // ==================== LANDER ====================
+    class Lander {
+        constructor(brain, env) {
+            this.brain = brain;
+            this.env = env;
+            this.reset();
+        }
+        
+        reset() {
+            this.x = this.env.width / 2 + (Math.random() - 0.5) * 200;
+            this.y = 60 + Math.random() * 40;
+            this.vx = (Math.random() - 0.5) * 2;
+            this.vy = Math.random() * 0.5;
+            this.angle = (Math.random() - 0.5) * 0.3;
+            this.angularVel = 0;
+            this.fuel = 100;
+            this.alive = true;
+            this.landed = false;
+            this.fitness = 0;
+            this.steps = 0;
+            this.mainThrust = false;
+            this.leftThrust = false;
+            this.rightThrust = false;
+        }
+        
+        getState() {
+            const padCenterX = this.env.padX + this.env.padWidth / 2;
+            const padY = this.env.padY;
+            
+            return [
+                (this.x - padCenterX) / this.env.width,      // Horizontal distance to pad
+                (this.y - padY) / this.env.height,           // Vertical distance (negative = above)
+                this.vx / 8,                                  // Horizontal velocity
+                this.vy / 8,                                  // Vertical velocity
+                Math.sin(this.angle),                         // Angle (sin component)
+                Math.cos(this.angle),                         // Angle (cos component)
+                this.angularVel / 0.15,                       // Angular velocity
+                this.fuel / 100                               // Fuel remaining
+            ];
+        }
+        
+        update() {
+            if (!this.alive) return;
+            
+            this.steps++;
+            
+            // Get action from neural network
+            const state = this.getState();
+            const outputs = this.brain.forward(state);
+            
+            // Interpret outputs: [nothing, left, main, right]
+            const maxIdx = outputs.indexOf(Math.max(...outputs));
+            
+            this.mainThrust = false;
+            this.leftThrust = false;
+            this.rightThrust = false;
+            
+            if (maxIdx === 1 && this.fuel > 0) {
+                this.leftThrust = true;
+                this.angularVel += 0.06;
+                this.fuel -= 0.2;
+            } else if (maxIdx === 2 && this.fuel > 0) {
+                this.mainThrust = true;
+                this.vx += Math.sin(this.angle) * 0.15;
+                this.vy -= Math.cos(this.angle) * 0.15;
+                this.fuel -= 0.5;
+            } else if (maxIdx === 3 && this.fuel > 0) {
+                this.rightThrust = true;
+                this.angularVel -= 0.06;
+                this.fuel -= 0.2;
+            }
+            
+            // Physics
+            this.vy += 0.06; // Gravity
+            this.x += this.vx;
+            this.y += this.vy;
+            this.angle += this.angularVel;
+            this.angularVel *= 0.98;
+            
+            // Clamp
+            this.vx = Math.max(-8, Math.min(8, this.vx));
+            this.vy = Math.max(-8, Math.min(8, this.vy));
+            
+            // Boundaries
+            if (this.x < 30 || this.x > this.env.width - 30) {
+                this.alive = false;
+            }
+            
+            // Ground collision
+            const terrainY = this.env.getTerrainHeight(this.x);
+            if (this.y + 20 >= terrainY) {
+                this.alive = false;
+                
+                const onPad = this.x >= this.env.padX && this.x <= this.env.padX + this.env.padWidth;
+                const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+                const upright = Math.abs(this.angle) < 0.25;
+                
+                if (onPad && speed < 1.5 && upright) {
+                    this.landed = true;
+                    this.fitness += 1000; // Huge bonus for landing!
+                }
+            }
+            
+            // Timeout
+            if (this.steps > 400) {
+                this.alive = false;
+            }
+            
+            // Fitness shaping (while alive)
+            if (this.alive) {
+                const padCenterX = this.env.padX + this.env.padWidth / 2;
+                const distX = Math.abs(this.x - padCenterX);
+                const distY = this.env.padY - this.y;
+                
+                // Reward for being close to pad horizontally
+                this.fitness += (1 - distX / this.env.width) * 0.5;
+                
+                // Reward for getting lower (closer to ground)
+                if (distY > 0 && distY < 400) {
+                    this.fitness += (400 - distY) / 400 * 0.3;
+                }
+                
+                // Reward for staying upright
+                this.fitness += (1 - Math.abs(this.angle) / Math.PI) * 0.2;
+                
+                // Reward for low velocity when close to ground
+                if (distY < 150) {
+                    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+                    this.fitness += (1 - speed / 8) * 0.5;
+                }
+            }
+        }
+        
+        render(ctx, highlight = false) {
+            if (!this.alive && !this.landed) return;
+            
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+            
+            ctx.globalAlpha = highlight ? 1 : 0.6;
+            
+            // Body
+            ctx.fillStyle = this.landed ? '#4ade80' : (highlight ? '#fff' : '#aaa');
+            ctx.beginPath();
+            ctx.moveTo(0, -15);
+            ctx.lineTo(-12, 8);
+            ctx.lineTo(-8, 15);
+            ctx.lineTo(8, 15);
+            ctx.lineTo(12, 8);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Window
+            ctx.fillStyle = '#60a5fa';
+            ctx.beginPath();
+            ctx.arc(0, -3, 4, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Legs
+            ctx.strokeStyle = '#888';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-8, 15);
+            ctx.lineTo(-14, 22);
+            ctx.moveTo(8, 15);
+            ctx.lineTo(14, 22);
+            ctx.stroke();
+            
+            // Thrusters
+            if (this.mainThrust) {
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.moveTo(-5, 15);
+                ctx.lineTo(0, 30 + Math.random() * 8);
+                ctx.lineTo(5, 15);
+                ctx.fill();
+            }
+            
+            if (this.leftThrust) {
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.moveTo(-12, 3);
+                ctx.lineTo(-20 - Math.random() * 4, 6);
+                ctx.lineTo(-12, 10);
+                ctx.fill();
+            }
+            
+            if (this.rightThrust) {
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.moveTo(12, 3);
+                ctx.lineTo(20 + Math.random() * 4, 6);
+                ctx.lineTo(12, 10);
+                ctx.fill();
+            }
+            
+            ctx.restore();
+        }
+    }
+    
+    // ==================== ENVIRONMENT ====================
+    class Environment {
+        constructor(canvas) {
+            this.canvas = canvas;
+            this.ctx = canvas.getContext('2d');
+            this.width = canvas.width;
+            this.height = canvas.height;
+            
+            this.padWidth = 80;
+            this.padX = this.width / 2 - this.padWidth / 2;
+            this.padY = this.height - 40;
+            
+            this.generateTerrain();
+        }
+        
+        generateTerrain() {
+            this.terrain = [];
+            const segments = 25;
+            const segWidth = this.width / segments;
+            
+            for (let i = 0; i <= segments; i++) {
+                const x = i * segWidth;
+                let y;
+                
+                if (x >= this.padX - 15 && x <= this.padX + this.padWidth + 15) {
+                    y = this.padY;
+                } else {
+                    y = this.padY - 15 + Math.random() * 50 + Math.sin(i * 0.4) * 25;
+                }
+                this.terrain.push({ x, y });
+            }
+        }
+        
+        getTerrainHeight(x) {
+            for (let i = 0; i < this.terrain.length - 1; i++) {
+                if (x >= this.terrain[i].x && x < this.terrain[i + 1].x) {
+                    const t = (x - this.terrain[i].x) / (this.terrain[i + 1].x - this.terrain[i].x);
+                    return this.terrain[i].y * (1 - t) + this.terrain[i + 1].y * t;
+                }
+            }
+            return this.padY;
+        }
+        
+        render() {
+            const ctx = this.ctx;
+            
+            // Sky
+            const gradient = ctx.createLinearGradient(0, 0, 0, this.height);
+            gradient.addColorStop(0, '#050515');
+            gradient.addColorStop(1, '#101030');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, this.width, this.height);
+            
+            // Stars
+            ctx.fillStyle = '#fff';
+            for (let i = 0; i < 80; i++) {
+                const x = (i * 73 + 17) % this.width;
+                const y = (i * 47 + 23) % (this.height * 0.5);
+                ctx.globalAlpha = 0.2 + (i % 5) / 10;
+                ctx.fillRect(x, y, 1 + (i % 2), 1 + (i % 2));
+            }
+            ctx.globalAlpha = 1;
+            
+            // Terrain
+            ctx.beginPath();
+            ctx.moveTo(0, this.height);
+            for (const point of this.terrain) {
+                ctx.lineTo(point.x, point.y);
+            }
+            ctx.lineTo(this.width, this.height);
+            ctx.closePath();
+            ctx.fillStyle = '#1a1a35';
+            ctx.fill();
+            ctx.strokeStyle = '#3a3a5a';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            // Landing pad
+            ctx.fillStyle = '#4ade80';
+            ctx.fillRect(this.padX, this.padY - 4, this.padWidth, 8);
+            
+            // Pad lights
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(this.padX + 5, this.padY - 12, 4, 12);
+            ctx.fillRect(this.padX + this.padWidth - 9, this.padY - 12, 4, 12);
+            
+            // Blinking lights
+            if (Date.now() % 1000 < 500) {
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(this.padX + 7, this.padY - 14, 3, 0, Math.PI * 2);
+                ctx.arc(this.padX + this.padWidth - 7, this.padY - 14, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+    
+    // ==================== EVOLUTION ====================
+    class Evolution {
+        constructor(env, populationSize = 50) {
+            this.env = env;
+            this.populationSize = populationSize;
+            this.mutationRate = 0.15;
+            this.eliteCount = 5;
+            this.generation = 0;
+            this.totalLandings = 0;
+            this.allTimeBest = 0;
+            this.fitnessHistory = [];
+            this.bestBrain = null;
+            
+            this.initPopulation();
+        }
+        
+        initPopulation() {
+            this.population = [];
+            for (let i = 0; i < this.populationSize; i++) {
+                const brain = new NeuralNetwork([8, 16, 16, 4]);
+                this.population.push(new Lander(brain, this.env));
+            }
+        }
+        
+        update() {
+            let allDead = true;
+            for (const lander of this.population) {
+                if (lander.alive) {
+                    lander.update();
+                    allDead = false;
+                }
+            }
+            
+            if (allDead) {
+                this.evolve();
+            }
+        }
+        
+        evolve() {
+            // Count landings
+            for (const lander of this.population) {
+                if (lander.landed) this.totalLandings++;
+            }
+            
+            // Sort by fitness
+            this.population.sort((a, b) => b.fitness - a.fitness);
+            
+            const bestFitness = this.population[0].fitness;
+            const avgFitness = this.population.reduce((s, l) => s + l.fitness, 0) / this.population.length;
+            
+            this.fitnessHistory.push({ best: bestFitness, avg: avgFitness });
+            
+            if (bestFitness > this.allTimeBest) {
+                this.allTimeBest = bestFitness;
+                this.bestBrain = this.population[0].brain.clone();
+            }
+            
+            // Create new generation
+            const newPopulation = [];
+            
+            // Elitism: keep best performers
+            for (let i = 0; i < this.eliteCount && i < this.population.length; i++) {
+                const brain = this.population[i].brain.clone();
+                newPopulation.push(new Lander(brain, this.env));
+            }
+            
+            // Fill rest with offspring
+            while (newPopulation.length < this.populationSize) {
+                const parent1 = this.selectParent();
+                const parent2 = this.selectParent();
+                
+                let childBrain;
+                if (Math.random() < 0.7) {
+                    childBrain = parent1.brain.crossover(parent2.brain);
+                } else {
+                    childBrain = parent1.brain.clone();
+                }
+                
+                childBrain.mutate(this.mutationRate);
+                newPopulation.push(new Lander(childBrain, this.env));
+            }
+            
+            this.population = newPopulation;
+            this.generation++;
+            
+            // Reset all landers
+            for (const lander of this.population) {
+                lander.reset();
+            }
+            
+            // New terrain occasionally
+            if (this.generation % 10 === 0) {
+                this.env.generateTerrain();
+            }
+        }
+        
+        selectParent() {
+            // Tournament selection
+            const tournamentSize = 5;
+            let best = null;
+            
+            for (let i = 0; i < tournamentSize; i++) {
+                const idx = Math.floor(Math.random() * this.population.length);
+                if (!best || this.population[idx].fitness > best.fitness) {
+                    best = this.population[idx];
+                }
+            }
+            
+            return best;
+        }
+        
+        getAliveCount() {
+            return this.population.filter(l => l.alive).length;
+        }
+        
+        getBest() {
+            return this.population.reduce((best, l) => 
+                (!best || l.fitness > best.fitness) ? l : best, null);
+        }
+    }
+    
+    // ==================== VISUALIZATION ====================
+    function drawNeuralNetwork(ctx, brain, width, height) {
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillRect(0, 0, width, height);
+        
+        if (!brain) return;
+        
+        const layers = brain.topology;
+        const layerSpacing = width / (layers.length + 1);
+        
+        for (let l = 0; l < layers.length; l++) {
+            const x = layerSpacing * (l + 1);
+            const nodeCount = Math.min(layers[l], 8);
+            const nodeSpacing = height / (nodeCount + 1);
+            
+            for (let n = 0; n < nodeCount; n++) {
+                const y = nodeSpacing * (n + 1);
+                
+                // Connections
+                if (l < layers.length - 1) {
+                    const nextNodeCount = Math.min(layers[l + 1], 8);
+                    const nextSpacing = height / (nextNodeCount + 1);
+                    
+                    for (let nn = 0; nn < nextNodeCount; nn++) {
+                        const nextY = nextSpacing * (nn + 1);
+                        ctx.strokeStyle = 'rgba(100, 150, 255, 0.2)';
+                        ctx.lineWidth = 0.5;
+                        ctx.beginPath();
+                        ctx.moveTo(x, y);
+                        ctx.lineTo(layerSpacing * (l + 2), nextY);
+                        ctx.stroke();
+                    }
+                }
+                
+                // Node
+                let activation = 0.5;
+                if (brain.layerOutputs && brain.layerOutputs[l]) {
+                    const idx = Math.floor(n * layers[l] / nodeCount);
+                    activation = Math.abs(brain.layerOutputs[l][idx] || 0);
+                    activation = Math.min(1, activation);
+                }
+                
+                const hue = l === 0 ? 200 : (l === layers.length - 1 ? 280 : 160);
+                ctx.fillStyle = `hsla(${hue}, 70%, ${30 + activation * 40}%, ${0.5 + activation * 0.5})`;
+                ctx.beginPath();
+                ctx.arc(x, y, 4 + activation * 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+    
+    function drawFitnessChart(ctx, history, width, height) {
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillRect(0, 0, width, height);
+        
+        if (history.length < 2) return;
+        
+        const recent = history.slice(-50);
+        const allValues = recent.flatMap(h => [h.best, h.avg]);
+        const min = Math.min(...allValues);
+        const max = Math.max(...allValues);
+        const range = max - min || 1;
+        
+        // Average line
+        ctx.strokeStyle = 'rgba(124, 58, 237, 0.6)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < recent.length; i++) {
+            const x = (i / (recent.length - 1)) * width;
+            const y = height - ((recent[i].avg - min) / range) * (height - 10) - 5;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        
+        // Best line
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < recent.length; i++) {
+            const x = (i / (recent.length - 1)) * width;
+            const y = height - ((recent[i].best - min) / range) * (height - 10) - 5;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+    }
+    
+    // ==================== MAIN ====================
+    const gameCanvas = document.getElementById('gameCanvas');
+    const nnCanvas = document.getElementById('nnCanvas');
+    const chartCanvas = document.getElementById('chartCanvas');
+    const nnCtx = nnCanvas.getContext('2d');
+    const chartCtx = chartCanvas.getContext('2d');
+    
+    const env = new Environment(gameCanvas);
+    let evolution = new Evolution(env, 50);
+    
+    let isRunning = false;
+    let showBestOnly = false;
+    let speed = 1;
+    
+    // UI
+    const trainBtn = document.getElementById('trainBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const bestBtn = document.getElementById('bestBtn');
+    const popSlider = document.getElementById('popSlider');
+    const mutSlider = document.getElementById('mutSlider');
+    const eliteSlider = document.getElementById('eliteSlider');
+    const speedSlider = document.getElementById('speedSlider');
+    
+    trainBtn.addEventListener('click', () => {
+        isRunning = !isRunning;
+        trainBtn.textContent = isRunning ? '⏸ Pause' : '▶ Start Evolution';
+    });
+    
+    resetBtn.addEventListener('click', () => {
+        evolution = new Evolution(env, parseInt(popSlider.value));
+        evolution.mutationRate = parseInt(mutSlider.value) / 100;
+        evolution.eliteCount = parseInt(eliteSlider.value);
+        updateStats();
+    });
+    
+    bestBtn.addEventListener('click', () => {
+        showBestOnly = !showBestOnly;
+        bestBtn.textContent = showBestOnly ? '👥 Show All' : '👑 Show Best Only';
+    });
+    
+    popSlider.addEventListener('input', (e) => {
+        document.getElementById('popVal').textContent = e.target.value;
+    });
+    
+    mutSlider.addEventListener('input', (e) => {
+        evolution.mutationRate = parseInt(e.target.value) / 100;
+        document.getElementById('mutVal').textContent = e.target.value + '%';
+    });
+    
+    eliteSlider.addEventListener('input', (e) => {
+        evolution.eliteCount = parseInt(e.target.value);
+        document.getElementById('eliteVal').textContent = e.target.value;
+    });
+    
+    speedSlider.addEventListener('input', (e) => {
+        speed = parseInt(e.target.value);
+        document.getElementById('speedVal').textContent = speed + 'x';
+    });
+    
+    function updateStats() {
+        document.getElementById('generation').textContent = evolution.generation;
+        
+        const best = evolution.getBest();
+        document.getElementById('bestFitness').textContent = best ? Math.round(best.fitness) : 0;
+        
+        const avgFitness = evolution.population.reduce((s, l) => s + l.fitness, 0) / evolution.population.length;
+        document.getElementById('avgFitness').textContent = Math.round(avgFitness);
+        
+        document.getElementById('landings').textContent = evolution.totalLandings;
+        document.getElementById('alive').textContent = evolution.getAliveCount();
+        document.getElementById('allTimeBest').textContent = Math.round(evolution.allTimeBest);
+    }
+    
+    function gameLoop() {
+        if (isRunning) {
+            for (let i = 0; i < speed; i++) {
+                evolution.update();
+            }
+        }
+        
+        // Render
+        env.render();
+        
+        const best = evolution.getBest();
+        
+        if (showBestOnly) {
+            if (best) best.render(env.ctx, true);
+        } else {
+            for (const lander of evolution.population) {
+                lander.render(env.ctx, lander === best);
+            }
+        }
+        
+        // Landed indicator
+        const landedThisGen = evolution.population.filter(l => l.landed).length;
+        if (landedThisGen > 0) {
+            env.ctx.fillStyle = '#4ade80';
+            env.ctx.font = 'bold 24px sans-serif';
+            env.ctx.textAlign = 'center';
+            env.ctx.fillText(`${landedThisGen} LANDED!`, env.width / 2, 50);
+            env.ctx.textAlign = 'left';
+        }
+        
+        drawNeuralNetwork(nnCtx, best ? best.brain : evolution.bestBrain, nnCanvas.width, nnCanvas.height);
+        drawFitnessChart(chartCtx, evolution.fitnessHistory, chartCanvas.width, chartCanvas.height);
+        
+        updateStats();
+        
+        requestAnimationFrame(gameLoop);
+    }
+    
+    // Initialize
+    env.render();
+    gameLoop();
+    </script>
+</body>
+</html>

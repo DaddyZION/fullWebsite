@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ASTRO BOUNCE: DRAW & JUMP</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #000;
+            font-family: 'Arial Rounded MT Bold', sans-serif;
+            touch-action: none;
+            user-select: none;
+        }
+        canvas { display: block; }
+        
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            pointer-events: none;
+            text-shadow: 0 0 10px #00f2ff;
+        }
+        #score { font-size: 50px; font-weight: bold; }
+        #height-label { font-size: 20px; color: #aaa; }
+        
+        #tutorial {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 30px;
+            text-align: center;
+            pointer-events: none;
+            text-shadow: 0 0 20px black;
+            animation: pulse 1.5s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 0.5; transform: translate(-50%, -50%) scale(0.9); }
+            50% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+            100% { opacity: 0.5; transform: translate(-50%, -50%) scale(0.9); }
+        }
+
+        #game-over {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.85);
+            padding: 40px;
+            border-radius: 30px;
+            border: 4px solid #ff0055;
+            text-align: center;
+            color: white;
+            z-index: 100;
+        }
+        button {
+            background: linear-gradient(45deg, #ff0055, #ff5500);
+            border: none;
+            padding: 15px 40px;
+            font-size: 24px;
+            color: white;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            font-weight: bold;
+        }
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+
+<div id="ui">
+    <div id="score">0</div>
+    <div id="height-label">HEIGHT</div>
+</div>
+<div id="tutorial">DRAW LINES TO BOUNCE! ✍️</div>
+
+<div id="game-over">
+    <h1 style="margin:0 0 20px 0;">MISSION ABORTED!</h1>
+    <h2 id="final-score">Score: 0</h2>
+    <button onclick="resetGame()">LAUNCH AGAIN 🚀</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const tutorialEl = document.getElementById('tutorial');
+    const gameOverEl = document.getElementById('game-over');
+    const finalScoreEl = document.getElementById('final-score');
+
+    let width, height;
+    let frame = 0;
+    let gameActive = true;
+    let score = 0;
+    let cameraY = 0;
+    let maxCameraY = 0; // Tracks highest point reached
+    
+    // Physics Config
+    const GRAVITY = 0.4;
+    const BOUNCE_FORCE = -15;
+    const DRAG = 0.99;
+
+    // Game Objects
+    let hero = { x: 0, y: 0, vx: 0, vy: 0, r: 25, angle: 0, spin: 0 };
+    let lines = [];
+    let items = [];
+    let particles = [];
+    let stars = [];
+
+    // Drawing
+    let isDrawing = false;
+    let lastPoint = null;
+
+    // Powerup State
+    let combo = 0;
+    let isSuper = false; // "On Fire" mode
+    let hasRocket = 0; // Rocket timer
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        if(frame === 0) resetGame();
+    }
+    window.addEventListener('resize', resize);
+
+    function resetGame() {
+        hero = { 
+            x: width / 2, 
+            y: height / 2, 
+            vx: 0, 
+            vy: -5, 
+            r: 25, 
+            angle: 0, 
+            spin: 0.1 
+        };
+        cameraY = 0;
+        maxCameraY = 0;
+        score = 0;
+        lines = [];
+        items = [];
+        particles = [];
+        gameActive = true;
+        hasRocket = 0;
+        isSuper = false;
+        
+        scoreEl.innerText = 0;
+        gameOverEl.style.display = 'none';
+        tutorialEl.style.display = 'block';
+
+        // Init Stars
+        stars = [];
+        for(let i=0; i<50; i++) {
+            stars.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                size: Math.random() * 2 + 1,
+                alpha: Math.random()
+            });
+        }
+    }
+
+    // --- INPUT ---
+    function startDraw(x, y) {
+        if(!gameActive) return;
+        isDrawing = true;
+        lastPoint = { x, y };
+        tutorialEl.style.display = 'none';
+    }
+    
+    function moveDraw(x, y) {
+        if (!isDrawing) return;
+        
+        const dist = Math.hypot(x - lastPoint.x, y - lastPoint.y);
+        if (dist < 10) return; // Optimization
+
+        // Add Line Segment
+        lines.push({
+            x1: lastPoint.x,
+            y1: lastPoint.y + cameraY, // Store in world coordinates
+            x2: x,
+            y2: y + cameraY,
+            life: 1.0,
+            color: isSuper ? '#ffaa00' : '#00f2ff'
+        });
+        
+        lastPoint = { x, y };
+    }
+
+    function endDraw() { isDrawing = false; lastPoint = null; }
+
+    window.addEventListener('mousedown', e => startDraw(e.clientX, e.clientY));
+    window.addEventListener('mousemove', e => moveDraw(e.clientX, e.clientY));
+    window.addEventListener('mouseup', endDraw);
+    
+    window.addEventListener('touchstart', e => startDraw(e.touches[0].clientX, e.touches[0].clientY), {passive:false});
+    window.addEventListener('touchmove', e => { e.preventDefault(); moveDraw(e.touches[0].clientX, e.touches[0].clientY); }, {passive:false});
+    window.addEventListener('touchend', endDraw);
+
+
+    // --- HELPERS ---
+    function spawnItem(yBase) {
+        const typeRand = Math.random();
+        let type = 'star';
+        if (typeRand > 0.9) type = 'rocket'; // 10% chance
+        else if (typeRand > 0.8) type = 'gem'; // 10% chance
+
+        items.push({
+            x: Math.random() * (width - 60) + 30,
+            y: yBase - Math.random() * 400 - 100, // Spawn above
+            type: type,
+            r: 20,
+            angle: 0
+        });
+    }
+
+    function createExplosion(x, y, color, count=10) {
+        for(let i=0; i<count; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random()-0.5)*15,
+                vy: (Math.random()-0.5)*15,
+                life: 1.0,
+                color: color,
+                size: Math.random()*5+2
+            });
+        }
+    }
+
+    function distToSegment(p, v, w) {
+        const l2 = (w.x - v.x)**2 + (w.y - v.y)**2;
+        if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
+        let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
+    }
+
+
+    // --- GAME LOOP ---
+    function update() {
+        if (!gameActive) return requestAnimationFrame(update);
+
+        ctx.fillStyle = 'black';
+        ctx.fillRect(0, 0, width, height);
+
+        // 1. Draw Stars (Parallax)
+        ctx.fillStyle = 'white';
+        stars.forEach(s => {
+            let screenY = (s.y - cameraY * 0.5) % height;
+            if (screenY < 0) screenY += height;
+            ctx.globalAlpha = s.alpha;
+            ctx.beginPath();
+            ctx.arc(s.x, screenY, s.size, 0, Math.PI*2);
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+        // 2. Physics - Hero
+        // Apply forces
+        if (hasRocket > 0) {
+            hero.vy -= 1.5; // Rocket thrust
+            hero.vx *= 0.95; // Stabilize
+            hasRocket--;
+            createExplosion(hero.x, hero.y + 20, 'orange', 2); // Exhaust
+            // Max speed cap for rocket
+            if (hero.vy < -20) hero.vy = -20;
+        } else {
+            hero.vy += GRAVITY;
+            hero.vx *= DRAG;
+        }
+
+        hero.x += hero.vx;
+        hero.y += hero.vy;
+        hero.angle += hero.spin;
+
+        // Wall Bounce
+        if(hero.x < hero.r) { hero.x = hero.r; hero.vx *= -0.8; }
+        if(hero.x > width - hero.r) { hero.x = width - hero.r; hero.vx *= -0.8; }
+
+        // Camera Follow
+        let targetY = hero.y - height * 0.4;
+        // Only move camera UP, never down (unless falling to death)
+        if (targetY < cameraY) {
+            cameraY = targetY;
+        }
+        // Score based on height
+        let currentHeight = Math.floor(-cameraY / 10);
+        if (currentHeight > score) {
+            score = currentHeight;
+            scoreEl.innerText = score;
+        }
+
+        // Death Check
+        if (hero.y > cameraY + height + 100) {
+            gameActive = false;
+            finalScoreEl.innerText = "Final Height: " + score;
+            gameOverEl.style.display = 'block';
+        }
+
+        // 3. Line Collision
+        // Draw lines relative to camera
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 8;
+        
+        let hitLine = false;
+
+        for (let i = lines.length - 1; i >= 0; i--) {
+            let l = lines[i];
+            
+            // Draw
+            let screenY1 = l.y1 - cameraY;
+            let screenY2 = l.y2 - cameraY;
+            
+            // Optimization: Don't process lines far off screen
+            if (screenY1 > height + 100 || screenY2 > height + 100) {
+                // Keep mainly for history? No, delete if too low.
+                lines.splice(i, 1);
+                continue;
+            }
+
+            ctx.beginPath();
+            ctx.moveTo(l.x1, screenY1);
+            ctx.lineTo(l.x2, screenY2);
+            ctx.strokeStyle = l.color;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = l.color;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // Collision Physics (Only if falling)
+            if (hero.vy > 0 && !hitLine) {
+                // Bounding box check first
+                if (hero.x > Math.min(l.x1, l.x2) - 30 && hero.x < Math.max(l.x1, l.x2) + 30 &&
+                    hero.y > Math.min(l.y1, l.y2) - 30 && hero.y < Math.max(l.y1, l.y2) + 30) {
+                    
+                    let dist = distToSegment(hero, {x:l.x1, y:l.y1}, {x:l.x2, y:l.y2});
+                    if (dist < hero.r + 4) {
+                        // BOUNCE!
+                        
+                        // 1. Calculate Normal
+                        let dx = l.x2 - l.x1;
+                        let dy = l.y2 - l.y1;
+                        let len = Math.sqrt(dx*dx + dy*dy);
+                        let nx = -dy / len;
+                        let ny = dx / len;
+                        
+                        // 2. Reflect Velocity
+                        let dot = hero.vx * nx + hero.vy * ny;
+                        hero.vx = hero.vx - 2 * dot * nx;
+                        hero.vy = hero.vy - 2 * dot * ny;
+                        
+                        // 3. Add Force
+                        let boost = isSuper ? 1.5 : 1.0;
+                        hero.vx += nx * 2;
+                        hero.vy += ny * 2 + (BOUNCE_FORCE * boost);
+                        
+                        // 4. Spin effect based on where you hit
+                        hero.spin = (Math.random() - 0.5) * 0.5;
+
+                        // 5. Visuals
+                        createExplosion(hero.x, hero.y, l.color, 10);
+                        l.color = 'white'; // Flash line
+                        hitLine = true;
+                        
+                        // Combo logic
+                        combo++;
+                        if(combo > 3) isSuper = true;
+                    }
+                }
+            }
+            
+            // Decay line color/life
+            l.life -= 0.005;
+            if(l.life < 0) lines.splice(i, 1);
+        }
+
+        // 4. Items Logic
+        // Spawn new items based on height
+        if (Math.abs(cameraY - maxCameraY) > 200) {
+            maxCameraY = cameraY;
+            spawnItem(cameraY);
+        }
+
+        for (let i = items.length - 1; i >= 0; i--) {
+            let item = items[i];
+            let screenY = item.y - cameraY;
+            
+            // Collision
+            let d = Math.hypot(hero.x - item.x, hero.y - item.y);
+            if (d < hero.r + item.r) {
+                // Collect!
+                if (item.type === 'rocket') {
+                    hasRocket = 50; // frames
+                    createExplosion(item.x, screenY, 'orange', 20);
+                } else if (item.type === 'star') {
+                    score += 50;
+                    createExplosion(item.x, screenY, 'yellow', 10);
+                } else {
+                    score += 100;
+                    createExplosion(item.x, screenY, 'cyan', 15);
+                }
+                items.splice(i, 1);
+                continue;
+            }
+
+            // Remove if too low
+            if (screenY > height + 100) {
+                items.splice(i, 1);
+                continue;
+            }
+
+            // Draw Item
+            ctx.save();
+            ctx.translate(item.x, screenY);
+            // Spin item
+            item.angle += 0.05;
+            ctx.rotate(item.angle);
+            
+            ctx.font = "30px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.shadowBlur = 15;
+            
+            let char = '⭐';
+            if (item.type === 'rocket') { char = '🚀'; ctx.shadowColor = 'orange'; }
+            else if (item.type === 'gem') { char = '💎'; ctx.shadowColor = 'cyan'; }
+            else { ctx.shadowColor = 'yellow'; }
+            
+            ctx.fillText(char, 0, 0);
+            ctx.restore();
+            ctx.shadowBlur = 0;
+        }
+
+        // 5. Draw Hero
+        ctx.save();
+        ctx.translate(hero.x, hero.y - cameraY); // Render relative to camera
+        ctx.rotate(hero.angle);
+        
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = isSuper ? 'orange' : (hasRocket ? 'red' : 'white');
+        
+        ctx.font = "50px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("👨‍🚀", 0, 0);
+        
+        // Super mode aura
+        if(isSuper) {
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = `rgba(255, 100, 0, ${Math.random()})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, 30, 0, Math.PI*2);
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+        }
+
+        ctx.restore();
+        ctx.shadowBlur = 0;
+
+        // 6. Draw Particles
+        for(let i=particles.length-1; i>=0; i--) {
+            let p = particles[i];
+            let py = p.y - cameraY;
+            
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.03;
+            
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, py, p.size, 0, Math.PI*2);
+            ctx.fill();
+            
+            if(p.life <= 0) particles.splice(i, 1);
+        }
+        ctx.globalAlpha = 1;
+
+        frame++;
+        requestAnimationFrame(update);
+    }
+
+    resize();
+    resetGame();
+    requestAnimationFrame(update);
+
+</script>
+</body>
+</html>

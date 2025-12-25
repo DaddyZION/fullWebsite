@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Digit Brain - Train Your Own Handwriting AI</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .site-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; }
+        
+        :root {
+            --bg: #0a0a0f;
+            --panel: #12121a;
+            --card: #1a1a25;
+            --accent: #00ff88;
+            --accent2: #00d4ff;
+            --accent3: #8b5cf6;
+            --accent4: #f59e0b;
+            --danger: #ff4455;
+            --text: #e2e8f0;
+            --text-dim: #94a3b8;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+        }
+
+        .main-container {
+            display: flex;
+            width: 100%;
+            height: 100vh;
+            margin-top: 50px;
+        }
+
+        /* LEFT PANEL - Drawing & Controls */
+        .left-panel {
+            width: 400px;
+            background: var(--panel);
+            padding: 30px;
+            overflow-y: auto;
+            box-shadow: 4px 0 20px rgba(0,0,0,0.5);
+        }
+
+        h1 {
+            margin: 0 0 5px 0;
+            font-size: 1.8rem;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            color: var(--text-dim);
+            font-size: 0.85rem;
+            margin-bottom: 25px;
+        }
+
+        .section {
+            margin-bottom: 25px;
+        }
+
+        .section-title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            color: var(--text-dim);
+            letter-spacing: 1.5px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid #2a2a3a;
+            padding-bottom: 5px;
+        }
+
+        /* DRAWING CANVAS */
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1;
+            background: #000;
+            border-radius: 12px;
+            box-shadow: 0 0 30px rgba(0,255,136,0.2);
+            margin-bottom: 15px;
+            overflow: hidden;
+        }
+
+        #drawCanvas {
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+            image-rendering: crisp-edges;
+        }
+
+        .canvas-overlay {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0,0,0,0.7);
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            color: var(--accent);
+            backdrop-filter: blur(5px);
+        }
+
+        /* LABEL SELECTOR */
+        .digit-buttons {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        .digit-btn {
+            aspect-ratio: 1;
+            background: var(--card);
+            border: 2px solid #2a2a3a;
+            color: var(--text);
+            font-size: 1.3rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .digit-btn:hover {
+            border-color: var(--accent);
+            transform: scale(1.05);
+        }
+
+        .digit-btn.selected {
+            background: var(--accent);
+            color: #000;
+            border-color: var(--accent);
+            box-shadow: 0 0 20px rgba(0,255,136,0.4);
+        }
+
+        /* BUTTONS */
+        .btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-bottom: 10px;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #000;
+        }
+
+        .btn-primary:hover {
+            background: #33ffaa;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0,255,136,0.3);
+        }
+
+        .btn-secondary {
+            background: var(--card);
+            color: var(--text);
+            border: 1px solid #2a2a3a;
+        }
+
+        .btn-secondary:hover {
+            border-color: var(--accent2);
+        }
+
+        .btn-danger {
+            background: rgba(255,68,85,0.1);
+            color: var(--danger);
+            border: 1px solid rgba(255,68,85,0.3);
+        }
+
+        .btn-danger:hover {
+            background: var(--danger);
+            color: #fff;
+        }
+
+        .btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        /* STATS */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .stat-box {
+            background: var(--card);
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #2a2a3a;
+        }
+
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: var(--accent);
+            font-family: 'Courier New', monospace;
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            margin-top: 5px;
+        }
+
+        .training-progress {
+            background: var(--card);
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+            border: 1px solid #2a2a3a;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: #1a1a1a;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent), var(--accent2));
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        /* RIGHT PANEL - Network Visualization */
+        .right-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 30px;
+            overflow: hidden;
+        }
+
+        .viz-header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .viz-header h2 {
+            font-size: 1.5rem;
+            margin: 0;
+            color: var(--accent2);
+        }
+
+        .viz-header p {
+            color: var(--text-dim);
+            font-size: 0.85rem;
+            margin-top: 5px;
+        }
+
+        /* PREDICTION DISPLAY */
+        .prediction-area {
+            background: var(--panel);
+            padding: 30px;
+            border-radius: 16px;
+            text-align: center;
+            margin-bottom: 20px;
+            border: 2px solid #2a2a3a;
+        }
+
+        .prediction-label {
+            font-size: 0.8rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+        }
+
+        .prediction-value {
+            font-size: 6rem;
+            font-weight: 900;
+            color: var(--accent);
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 0 30px rgba(0,255,136,0.5);
+            line-height: 1;
+        }
+
+        .confidence {
+            font-size: 1.2rem;
+            color: var(--text-dim);
+            margin-top: 10px;
+        }
+
+        .confidence-value {
+            color: var(--accent);
+            font-weight: bold;
+        }
+
+        /* PROBABILITY BARS */
+        .probabilities {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .prob-bar {
+            text-align: center;
+        }
+
+        .prob-digit {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: var(--text);
+            margin-bottom: 5px;
+        }
+
+        .prob-container {
+            height: 100px;
+            background: #1a1a1a;
+            border-radius: 6px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .prob-fill {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            background: linear-gradient(to top, var(--accent), var(--accent2));
+            transition: height 0.3s;
+            border-radius: 6px 6px 0 0;
+        }
+
+        .prob-text {
+            position: absolute;
+            bottom: 5px;
+            width: 100%;
+            font-size: 0.7rem;
+            color: #000;
+            font-weight: bold;
+            text-shadow: 0 0 3px rgba(255,255,255,0.8);
+        }
+
+        /* NETWORK VISUALIZATION */
+        .network-viz {
+            flex: 1;
+            background: var(--panel);
+            border-radius: 16px;
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+            border: 2px solid #2a2a3a;
+        }
+
+        #networkCanvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        .network-legend {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(0,0,0,0.8);
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            backdrop-filter: blur(10px);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .legend-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        /* MODE TOGGLE */
+        .mode-toggle {
+            display: flex;
+            background: var(--card);
+            border-radius: 8px;
+            padding: 4px;
+            margin-bottom: 15px;
+        }
+
+        .mode-btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            background: transparent;
+            color: var(--text-dim);
+            font-weight: 600;
+            font-size: 0.85rem;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .mode-btn.active {
+            background: var(--accent);
+            color: #000;
+        }
+
+        /* NOTIFICATIONS */
+        .notification {
+            position: fixed;
+            bottom: -100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--panel);
+            padding: 15px 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            border: 1px solid var(--accent);
+            transition: bottom 0.3s;
+            z-index: 10000;
+            font-weight: 600;
+        }
+
+        .notification.show {
+            bottom: 30px;
+        }
+
+        /* SAMPLE GRID */
+        .samples-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            max-height: 200px;
+            overflow-y: auto;
+            padding: 10px;
+            background: var(--card);
+            border-radius: 8px;
+        }
+
+        .sample-item {
+            aspect-ratio: 1;
+            background: #000;
+            border-radius: 4px;
+            position: relative;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .sample-item:hover {
+            border-color: var(--accent);
+            transform: scale(1.05);
+        }
+
+        .sample-label {
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            background: rgba(0,0,0,0.8);
+            color: var(--accent);
+            font-size: 0.65rem;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-weight: bold;
+        }
+
+        canvas.sample-canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 4px;
+        }
+
+        .info-badge {
+            display: inline-block;
+            background: rgba(139, 92, 246, 0.2);
+            color: var(--accent3);
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            margin-right: 6px;
+            margin-bottom: 6px;
+        }
+    </style>
+</head>
+<body>
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <div class="nav-links">
+            <a href="pong.html">Pong AI</a>
+            <a href="NN%20visualiser.html">NN Visualizer</a>
+            <a href="digit_brain.html" class="active">Digit Brain</a>
+            <a href="compre.html">Neural Symphony</a>
+            <a href="imag.html">Teach-a-Bot</a>
+        </div>
+    </nav>
+
+    <div class="main-container">
+        <!-- LEFT PANEL -->
+        <div class="left-panel">
+            <h1>🧠 DIGIT BRAIN</h1>
+            <p class="subtitle">Train your own handwriting recognition AI</p>
+
+            <!-- MODE TOGGLE -->
+            <div class="mode-toggle">
+                <button class="mode-btn active" id="btnTrain" onclick="setMode('train')">✏️ TRAIN</button>
+                <button class="mode-btn" id="btnTest" onclick="setMode('test')">🎯 TEST</button>
+            </div>
+
+            <!-- DRAWING CANVAS -->
+            <div class="section">
+                <div class="section-title">DRAW HERE</div>
+                <div class="canvas-container">
+                    <canvas id="drawCanvas" width="280" height="280"></canvas>
+                    <div class="canvas-overlay" id="canvasLabel">Draw a digit</div>
+                </div>
+                <button class="btn btn-secondary" onclick="clearCanvas()">🗑️ Clear Canvas</button>
+            </div>
+
+            <!-- TRAIN MODE -->
+            <div id="trainControls">
+                <div class="section">
+                    <div class="section-title">SELECT DIGIT (0-9)</div>
+                    <div class="digit-buttons" id="digitButtons"></div>
+                </div>
+
+                <button class="btn btn-primary" onclick="saveTrainingSample()">
+                    💾 Save as Training Sample
+                </button>
+            </div>
+
+            <!-- TEST MODE -->
+            <div id="testControls" style="display:none;">
+                <button class="btn btn-primary" onclick="predict()">
+                    🎯 Predict Digit
+                </button>
+            </div>
+
+            <div class="btn-grid" style="margin-top:10px;">
+                <button class="btn btn-secondary" onclick="trainNetwork()">
+                    🧠 Train Network
+                </button>
+                <button class="btn btn-danger" onclick="resetNetwork()">
+                    ☢️ Reset All
+                </button>
+            </div>
+
+            <!-- STATS -->
+            <div class="section">
+                <div class="section-title">TRAINING DATA</div>
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-value" id="statSamples">0</div>
+                        <div class="stat-label">Samples</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="statEpochs">0</div>
+                        <div class="stat-label">Epochs</div>
+                    </div>
+                </div>
+                <div class="training-progress">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+                        <span style="font-size:0.75rem; color:var(--text-dim);">Training Loss</span>
+                        <span style="font-size:0.9rem; font-weight:bold; color:var(--accent);" id="lossValue">-</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressBar"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SAMPLES PREVIEW -->
+            <div class="section">
+                <div class="section-title">YOUR SAMPLES</div>
+                <div class="samples-grid" id="samplesGrid">
+                    <div style="grid-column: 1/-1; text-align:center; padding:20px; color:var(--text-dim); font-size:0.85rem;">
+                        No samples yet. Draw and save some digits!
+                    </div>
+                </div>
+            </div>
+
+            <div style="margin-top:20px; padding:15px; background:var(--card); border-radius:8px; font-size:0.75rem; line-height:1.6;">
+                <div style="margin-bottom:8px;">
+                    <span class="info-badge">784 inputs</span>
+                    <span class="info-badge">128 hidden</span>
+                    <span class="info-badge">10 outputs</span>
+                </div>
+                Draw digits and save them as training samples. The neural network learns from your handwriting!
+            </div>
+        </div>
+
+        <!-- RIGHT PANEL -->
+        <div class="right-panel">
+            <div class="viz-header">
+                <h2>🎯 PREDICTION</h2>
+                <p>Watch the neural network think</p>
+            </div>
+
+            <!-- PREDICTION DISPLAY -->
+            <div class="prediction-area">
+                <div class="prediction-label">I think it's a...</div>
+                <div class="prediction-value" id="predictionDisplay">?</div>
+                <div class="confidence">
+                    Confidence: <span class="confidence-value" id="confidenceDisplay">0%</span>
+                </div>
+            </div>
+
+            <!-- PROBABILITY DISTRIBUTION -->
+            <div class="probabilities" id="probabilities"></div>
+
+            <!-- NETWORK VISUALIZATION -->
+            <div class="network-viz">
+                <canvas id="networkCanvas"></canvas>
+                <div class="network-legend">
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: var(--accent);"></div>
+                        <span>High Activation</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: var(--accent2);"></div>
+                        <span>Medium Activation</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #333;"></div>
+                        <span>Low Activation</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="notification" id="notification"></div>
+
+    <script>
+/* ===== DIGIT BRAIN - HANDWRITING RECOGNITION ===== */
+
+// Canvas setup
+const drawCanvas = document.getElementById('drawCanvas');
+const drawCtx = drawCanvas.getContext('2d');
+const networkCanvas = document.getElementById('networkCanvas');
+const netCtx = networkCanvas.getContext('2d');
+
+// Drawing state
+let isDrawing = false;
+let currentDigit = 0;
+let mode = 'train';
+
+// Training data
+let trainingData = [];
+let epochs = 0;
+
+// Neural Network (784 -> 128 -> 10)
+let network = {
+    w1: randomMatrix(784, 128),
+    b1: randomMatrix(1, 128),
+    w2: randomMatrix(128, 10),
+    b2: randomMatrix(1, 10),
+    
+    // For visualization
+    lastInput: null,
+    lastHidden: null,
+    lastOutput: null
+};
+
+function randomMatrix(rows, cols) {
+    const matrix = [];
+    for (let i = 0; i < rows; i++) {
+        const row = [];
+        for (let j = 0; j < cols; j++) {
+            row.push((Math.random() - 0.5) * 0.5);
+        }
+        matrix.push(row);
+    }
+    return matrix;
+}
+
+/* ===== INITIALIZATION ===== */
+function init() {
+    // Setup digit buttons
+    const digitButtons = document.getElementById('digitButtons');
+    for (let i = 0; i < 10; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'digit-btn';
+        btn.textContent = i;
+        btn.onclick = () => selectDigit(i);
+        if (i === 0) btn.classList.add('selected');
+        digitButtons.appendChild(btn);
+    }
+
+    // Setup probability bars
+    const probDiv = document.getElementById('probabilities');
+    for (let i = 0; i < 10; i++) {
+        const bar = document.createElement('div');
+        bar.className = 'prob-bar';
+        bar.innerHTML = `
+            <div class="prob-digit">${i}</div>
+            <div class="prob-container">
+                <div class="prob-fill" id="prob${i}"></div>
+                <div class="prob-text" id="probText${i}">0%</div>
+            </div>
+        `;
+        probDiv.appendChild(bar);
+    }
+
+    // Canvas events
+    drawCanvas.addEventListener('mousedown', startDrawing);
+    drawCanvas.addEventListener('mousemove', draw);
+    drawCanvas.addEventListener('mouseup', stopDrawing);
+    drawCanvas.addEventListener('mouseleave', stopDrawing);
+    
+    drawCanvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const touch = e.touches[0];
+        const rect = drawCanvas.getBoundingClientRect();
+        const x = touch.clientX - rect.left;
+        const y = touch.clientY - rect.top;
+        isDrawing = true;
+    });
+    
+    drawCanvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (!isDrawing) return;
+        const touch = e.touches[0];
+        const rect = drawCanvas.getBoundingClientRect();
+        const x = touch.clientX - rect.left;
+        const y = touch.clientY - rect.top;
+        drawCtx.lineTo(x, y);
+        drawCtx.stroke();
+    });
+    
+    drawCanvas.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        stopDrawing();
+    });
+
+    clearCanvas();
+    resizeNetworkCanvas();
+    window.addEventListener('resize', resizeNetworkCanvas);
+    
+    // Start animation loop
+    animate();
+}
+
+function resizeNetworkCanvas() {
+    const rect = networkCanvas.parentElement.getBoundingClientRect();
+    networkCanvas.width = rect.width - 40;
+    networkCanvas.height = rect.height - 40;
+}
+
+/* ===== DRAWING ===== */
+function startDrawing(e) {
+    isDrawing = true;
+    const rect = drawCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    drawCtx.beginPath();
+    drawCtx.moveTo(x, y);
+}
+
+function draw(e) {
+    if (!isDrawing) return;
+    const rect = drawCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    drawCtx.lineTo(x, y);
+    drawCtx.stroke();
+    
+    if (mode === 'test') {
+        predict();
+    }
+}
+
+function stopDrawing() {
+    isDrawing = false;
+    drawCtx.beginPath();
+}
+
+function clearCanvas() {
+    drawCtx.fillStyle = '#000';
+    drawCtx.fillRect(0, 0, drawCanvas.width, drawCanvas.height);
+    drawCtx.strokeStyle = '#fff';
+    drawCtx.lineWidth = 20;
+    drawCtx.lineCap = 'round';
+    drawCtx.lineJoin = 'round';
+    
+    document.getElementById('predictionDisplay').textContent = '?';
+    document.getElementById('confidenceDisplay').textContent = '0%';
+    for (let i = 0; i < 10; i++) {
+        document.getElementById(`prob${i}`).style.height = '0%';
+        document.getElementById(`probText${i}`).textContent = '0%';
+    }
+}
+
+/* ===== MODE SWITCHING ===== */
+function setMode(newMode) {
+    mode = newMode;
+    document.getElementById('btnTrain').classList.toggle('active', mode === 'train');
+    document.getElementById('btnTest').classList.toggle('active', mode === 'test');
+    document.getElementById('trainControls').style.display = mode === 'train' ? 'block' : 'none';
+    document.getElementById('testControls').style.display = mode === 'test' ? 'block' : 'none';
+    
+    document.getElementById('canvasLabel').textContent = 
+        mode === 'train' ? `Drawing: ${currentDigit}` : 'Draw to test';
+    
+    clearCanvas();
+}
+
+function selectDigit(digit) {
+    currentDigit = digit;
+    document.querySelectorAll('.digit-btn').forEach((btn, i) => {
+        btn.classList.toggle('selected', i === digit);
+    });
+    document.getElementById('canvasLabel').textContent = `Drawing: ${digit}`;
+}
+
+/* ===== TRAINING DATA ===== */
+function saveTrainingSample() {
+    const imageData = getImageData();
+    if (imageData.every(x => x === 0)) {
+        showNotification('⚠️ Draw something first!');
+        return;
+    }
+    
+    trainingData.push({
+        input: imageData,
+        label: currentDigit
+    });
+    
+    updateSamplesDisplay();
+    document.getElementById('statSamples').textContent = trainingData.length;
+    showNotification(`✅ Saved as digit ${currentDigit}`);
+    clearCanvas();
+}
+
+function getImageData() {
+    // Resize to 28x28 and normalize
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = 28;
+    tempCanvas.height = 28;
+    const tempCtx = tempCanvas.getContext('2d');
+    tempCtx.drawImage(drawCanvas, 0, 0, 28, 28);
+    
+    const imageData = tempCtx.getImageData(0, 0, 28, 28);
+    const normalized = [];
+    
+    for (let i = 0; i < imageData.data.length; i += 4) {
+        const gray = imageData.data[i]; // R channel
+        normalized.push(gray / 255);
+    }
+    
+    return normalized;
+}
+
+function updateSamplesDisplay() {
+    const grid = document.getElementById('samplesGrid');
+    grid.innerHTML = '';
+    
+    trainingData.slice(-25).forEach((sample, idx) => {
+        const item = document.createElement('div');
+        item.className = 'sample-item';
+        
+        const canvas = document.createElement('canvas');
+        canvas.className = 'sample-canvas';
+        canvas.width = 28;
+        canvas.height = 28;
+        const ctx = canvas.getContext('2d');
+        
+        const imageData = ctx.createImageData(28, 28);
+        for (let i = 0; i < sample.input.length; i++) {
+            const val = sample.input[i] * 255;
+            const idx = i * 4;
+            imageData.data[idx] = val;
+            imageData.data[idx + 1] = val;
+            imageData.data[idx + 2] = val;
+            imageData.data[idx + 3] = 255;
+        }
+        ctx.putImageData(imageData, 0, 0);
+        
+        const label = document.createElement('div');
+        label.className = 'sample-label';
+        label.textContent = sample.label;
+        
+        item.appendChild(canvas);
+        item.appendChild(label);
+        grid.appendChild(item);
+    });
+}
+
+/* ===== NEURAL NETWORK ===== */
+function sigmoid(x) {
+    return 1 / (1 + Math.exp(-x));
+}
+
+function sigmoidDerivative(x) {
+    const s = sigmoid(x);
+    return s * (1 - s);
+}
+
+function matmul(a, b) {
+    const result = [];
+    for (let i = 0; i < a.length; i++) {
+        const row = [];
+        for (let j = 0; j < b[0].length; j++) {
+            let sum = 0;
+            for (let k = 0; k < b.length; k++) {
+                sum += a[i][k] * b[k][j];
+            }
+            row.push(sum);
+        }
+        result.push(row);
+    }
+    return result;
+}
+
+function add(a, b) {
+    return a.map((row, i) => row.map((val, j) => val + b[0][j]));
+}
+
+function applyActivation(matrix, fn) {
+    return matrix.map(row => row.map(fn));
+}
+
+function forward(input) {
+    // Input -> Hidden
+    const inputMatrix = [input];
+    network.lastInput = inputMatrix;
+    
+    const z1 = add(matmul(inputMatrix, network.w1), network.b1);
+    const a1 = applyActivation(z1, sigmoid);
+    network.lastHidden = a1;
+    
+    // Hidden -> Output
+    const z2 = add(matmul(a1, network.w2), network.b2);
+    const a2 = applyActivation(z2, sigmoid);
+    network.lastOutput = a2;
+    
+    return a2[0];
+}
+
+function trainNetwork() {
+    if (trainingData.length < 10) {
+        showNotification('⚠️ Need at least 10 samples to train!');
+        return;
+    }
+    
+    showNotification('🧠 Training network...');
+    
+    const learningRate = 0.1;
+    const batchSize = Math.min(10, trainingData.length);
+    const numEpochs = 50;
+    
+    let totalLoss = 0;
+    
+    for (let epoch = 0; epoch < numEpochs; epoch++) {
+        // Shuffle training data
+        const shuffled = trainingData.sort(() => Math.random() - 0.5);
+        
+        for (let i = 0; i < shuffled.length; i++) {
+            const sample = shuffled[i];
+            const input = sample.input;
+            const label = sample.label;
+            
+            // Forward pass
+            const output = forward(input);
+            
+            // Target
+            const target = Array(10).fill(0);
+            target[label] = 1;
+            
+            // Calculate loss
+            const loss = target.reduce((sum, t, i) => sum + Math.pow(t - output[i], 2), 0);
+            totalLoss += loss;
+            
+            // Backpropagation (simplified gradient descent)
+            const outputError = output.map((o, i) => (o - target[i]) * o * (1 - o));
+            
+            // Update weights and biases (simplified)
+            for (let j = 0; j < network.w2.length; j++) {
+                for (let k = 0; k < network.w2[0].length; k++) {
+                    const gradient = network.lastHidden[0][j] * outputError[k];
+                    network.w2[j][k] -= learningRate * gradient;
+                }
+            }
+            
+            for (let k = 0; k < network.b2[0].length; k++) {
+                network.b2[0][k] -= learningRate * outputError[k];
+            }
+            
+            // Hidden layer gradients
+            const hiddenError = network.lastHidden[0].map((h, j) => {
+                let error = 0;
+                for (let k = 0; k < 10; k++) {
+                    error += outputError[k] * network.w2[j][k];
+                }
+                return error * h * (1 - h);
+            });
+            
+            // Update first layer
+            for (let j = 0; j < network.w1.length; j++) {
+                for (let k = 0; k < network.w1[0].length; k++) {
+                    const gradient = input[j] * hiddenError[k];
+                    network.w1[j][k] -= learningRate * gradient;
+                }
+            }
+            
+            for (let k = 0; k < network.b1[0].length; k++) {
+                network.b1[0][k] -= learningRate * hiddenError[k];
+            }
+        }
+        
+        epochs++;
+        document.getElementById('statEpochs').textContent = epochs;
+        
+        const avgLoss = totalLoss / (shuffled.length * (epoch + 1));
+        document.getElementById('lossValue').textContent = avgLoss.toFixed(4);
+        document.getElementById('progressBar').style.width = 
+            Math.min(100, (1 - avgLoss) * 100) + '%';
+    }
+    
+    showNotification('✅ Training complete!');
+}
+
+function predict() {
+    const imageData = getImageData();
+    if (imageData.every(x => x === 0)) return;
+    
+    const output = forward(imageData);
+    const maxIdx = output.indexOf(Math.max(...output));
+    const confidence = output[maxIdx];
+    
+    document.getElementById('predictionDisplay').textContent = maxIdx;
+    document.getElementById('confidenceDisplay').textContent = 
+        (confidence * 100).toFixed(1) + '%';
+    
+    // Update probability bars
+    for (let i = 0; i < 10; i++) {
+        const prob = output[i] * 100;
+        document.getElementById(`prob${i}`).style.height = prob + '%';
+        document.getElementById(`probText${i}`).textContent = prob.toFixed(0) + '%';
+    }
+}
+
+function resetNetwork() {
+    if (!confirm('Reset all training data and network weights?')) return;
+    
+    network = {
+        w1: randomMatrix(784, 128),
+        b1: randomMatrix(1, 128),
+        w2: randomMatrix(128, 10),
+        b2: randomMatrix(1, 10),
+        lastInput: null,
+        lastHidden: null,
+        lastOutput: null
+    };
+    
+    trainingData = [];
+    epochs = 0;
+    
+    document.getElementById('statSamples').textContent = '0';
+    document.getElementById('statEpochs').textContent = '0';
+    document.getElementById('lossValue').textContent = '-';
+    document.getElementById('progressBar').style.width = '0%';
+    
+    updateSamplesDisplay();
+    clearCanvas();
+    showNotification('🔄 Network reset!');
+}
+
+/* ===== NETWORK VISUALIZATION ===== */
+function drawNetwork() {
+    const width = networkCanvas.width;
+    const height = networkCanvas.height;
+    
+    netCtx.clearRect(0, 0, width, height);
+    
+    if (!network.lastInput || !network.lastHidden || !network.lastOutput) {
+        // Draw empty network structure
+        drawEmptyNetwork(width, height);
+        return;
+    }
+    
+    // Layer positions
+    const inputX = 50;
+    const hiddenX = width / 2;
+    const outputX = width - 50;
+    
+    const input = network.lastInput[0];
+    const hidden = network.lastHidden[0];
+    const output = network.lastOutput[0];
+    
+    // Draw connections (sample only for performance)
+    netCtx.globalAlpha = 0.1;
+    for (let i = 0; i < 28; i += 4) {
+        for (let j = 0; j < 16; j += 2) {
+            const inputIdx = i * 28;
+            const activation = input[inputIdx] * hidden[j * 8];
+            if (activation > 0.1) {
+                netCtx.strokeStyle = activation > 0.5 ? '#00ff88' : '#00d4ff';
+                netCtx.lineWidth = activation * 2;
+                netCtx.beginPath();
+                netCtx.moveTo(inputX, (i / 28) * height);
+                netCtx.lineTo(hiddenX, (j / 16) * height);
+                netCtx.stroke();
+            }
+        }
+    }
+    
+    for (let i = 0; i < 16; i += 2) {
+        for (let j = 0; j < 10; j++) {
+            const activation = hidden[i * 8] * output[j];
+            if (activation > 0.1) {
+                netCtx.strokeStyle = activation > 0.5 ? '#00ff88' : '#00d4ff';
+                netCtx.lineWidth = activation * 3;
+                netCtx.beginPath();
+                netCtx.moveTo(hiddenX, (i / 16) * height);
+                netCtx.lineTo(outputX, (j / 10) * height + height * 0.05);
+                netCtx.stroke();
+            }
+        }
+    }
+    netCtx.globalAlpha = 1;
+    
+    // Draw neurons
+    // Input layer (sample)
+    for (let i = 0; i < 28; i += 2) {
+        const activation = input[i * 28];
+        drawNeuron(inputX, (i / 28) * height, activation, 3);
+    }
+    
+    // Hidden layer (sample)
+    for (let i = 0; i < 32; i++) {
+        const activation = hidden[i * 4];
+        drawNeuron(hiddenX, (i / 32) * height, activation, 4);
+    }
+    
+    // Output layer
+    for (let i = 0; i < 10; i++) {
+        const activation = output[i];
+        const y = (i / 10) * height + height * 0.05;
+        drawNeuron(outputX, y, activation, 6);
+        
+        // Label
+        netCtx.fillStyle = '#fff';
+        netCtx.font = 'bold 14px Arial';
+        netCtx.textAlign = 'left';
+        netCtx.fillText(i.toString(), outputX + 15, y + 5);
+    }
+}
+
+function drawNeuron(x, y, activation, size) {
+    netCtx.beginPath();
+    netCtx.arc(x, y, size, 0, Math.PI * 2);
+    
+    if (activation > 0.7) {
+        netCtx.fillStyle = '#00ff88';
+        netCtx.shadowColor = '#00ff88';
+        netCtx.shadowBlur = 10;
+    } else if (activation > 0.3) {
+        netCtx.fillStyle = '#00d4ff';
+        netCtx.shadowBlur = 5;
+    } else {
+        netCtx.fillStyle = '#333';
+        netCtx.shadowBlur = 0;
+    }
+    
+    netCtx.fill();
+    netCtx.shadowBlur = 0;
+    
+    netCtx.strokeStyle = '#555';
+    netCtx.lineWidth = 1;
+    netCtx.stroke();
+}
+
+function drawEmptyNetwork(width, height) {
+    netCtx.fillStyle = '#333';
+    netCtx.font = '14px Arial';
+    netCtx.textAlign = 'center';
+    netCtx.fillText('Draw and predict to see network activations', width / 2, height / 2);
+}
+
+/* ===== UI HELPERS ===== */
+function showNotification(text) {
+    const notif = document.getElementById('notification');
+    notif.textContent = text;
+    notif.classList.add('show');
+    setTimeout(() => notif.classList.remove('show'), 2000);
+}
+
+/* ===== ANIMATION LOOP ===== */
+function animate() {
+    drawNetwork();
+    requestAnimationFrame(animate);
+}
+
+// Initialize
+init();
+    </script>
+</body>
+</html>

@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pong AI: Zero to Hero</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+            --bg: #050505;
+            --panel: #111;
+            --border: #333;
+            --accent: #00ff88;
+            --fail: #ff0055;
+            --text: #eee;
+            --font-mono: 'Courier New', monospace;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* --- SIDEBAR CONTROLS --- */
+        .sidebar {
+            width: 340px;
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+            box-shadow: 5px 0 20px rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+
+        h1 { margin: 0; font-size: 1.4rem; color: var(--accent); letter-spacing: 2px; text-transform: uppercase; text-shadow: 0 0 10px rgba(0, 255, 136, 0.4); }
+        .section-title { font-size: 0.75rem; color: #666; text-transform: uppercase; border-bottom: 1px solid #222; margin-bottom: 10px; padding-bottom: 5px; letter-spacing: 1px; }
+
+        .btn-group { display: flex; gap: 5px; }
+        button {
+            flex: 1; padding: 12px; background: #222; color: #888; border: 1px solid #333;
+            border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 0.8rem; transition: 0.2s;
+        }
+        button:hover { background: #333; color: #fff; }
+        button.active { background: var(--accent); color: #000; border-color: var(--accent); box-shadow: 0 0 10px rgba(0, 255, 136, 0.3); }
+        button.danger { color: var(--fail); border-color: #522; }
+        button.danger:hover { background: var(--fail); color: #fff; }
+
+        .slider-container { margin-bottom: 15px; }
+        .slider-label { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 5px; color: #aaa; }
+        input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+        /* --- MAIN AREA --- */
+        .stage {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, #0a0a0a 0%, #000 100%);
+        }
+
+        .game-frame {
+            position: relative;
+            padding: 10px;
+            background: #111;
+            border: 2px solid #333;
+            border-radius: 8px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        canvas { background: #000; display: block; }
+        
+        .overlay-score {
+            position: absolute; top: 20px; width: 100%; display: flex; justify-content: center;
+            font-family: var(--font-mono); font-size: 4rem; font-weight: 900; opacity: 0.2; pointer-events: none;
+        }
+
+        /* --- VISUALIZERS --- */
+        .hud-panel {
+            display: flex; gap: 20px; width: 800px; margin-top: 20px;
+        }
+        .hud-card {
+            flex: 1; background: #080808; border: 1px solid #222; padding: 15px; border-radius: 6px;
+        }
+
+        .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; font-size: 0.8rem; font-family: var(--font-mono); }
+        .bar-track { flex: 1; height: 6px; background: #222; border-radius: 3px; overflow: hidden; }
+        .bar-fill { height: 100%; width: 50%; transition: width 0.1s; }
+
+        /* Matrix Visualization */
+        .brain-grid {
+            display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; margin-top: 10px;
+        }
+        .brain-cell {
+            width: 100%; aspect-ratio: 1; background: #111; border-radius: 1px;
+            transition: background 0.1s;
+        }
+
+        /* Warp Toggle */
+        .warp-box {
+            background: #0f1f15; border: 1px solid #1a3d2e; padding: 15px; border-radius: 6px;
+            display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;
+        }
+        .switch { position: relative; display: inline-block; width: 50px; height: 24px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #333; transition: .4s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(26px); }
+
+    </style>
+</head>
+<body>
+
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <ul class="nav-links">
+            <li><a href="index.html">← Back to Home</a></li>
+            <li><a href="flappy_ai.html">Flappy AI</a></li>
+            <li><a href="breakout_ai.html">Breakout AI</a></li>
+            <li><a href="RL%20vis.html">Q-Learning</a></li>
+        </ul>
+    </nav>
+
+    <div class="sidebar" style="margin-top: 50px;">
+        <div>
+            <h1>Pong AI</h1>
+            <div style="font-size:0.8rem; color:#555;">Reinforcement Learning Lab</div>
+        </div>
+
+        <div style="margin-top:20px;">
+            <div class="section-title">Select Mode</div>
+            <div class="btn-group">
+                <button id="btnHuman" class="active" onclick="setMode('human')">👤 Human</button>
+                <button id="btnAi" onclick="setMode('ai')">🤖 Bot</button>
+            </div>
+            <div style="font-size:0.7rem; color:#444; margin-top:5px; text-align:center;">vs Learning AI (Right)</div>
+        </div>
+
+        <div style="margin-top:20px;">
+            <div class="section-title">Training Controls</div>
+            
+            <div class="warp-box">
+                <div>
+                    <div style="color:var(--accent); font-weight:bold;">⚡ WARP SPEED</div>
+                    <div style="font-size:0.7rem; color:#585;">Accelerate Time (No Render)</div>
+                </div>
+                <label class="switch">
+                    <input type="checkbox" id="warpCheck" onchange="toggleWarp()">
+                    <span class="slider"></span>
+                </label>
+            </div>
+
+            <div class="slider-container">
+                <div class="slider-label"><span>Randomness (Epsilon)</span> <span id="valEps" style="color:var(--accent)">50%</span></div>
+                <input type="range" min="0" max="100" value="50" oninput="updateParam('eps', this.value)">
+                <div style="font-size:0.7rem; color:#444;">100% = Total Chaos, 0% = Pure Brain</div>
+            </div>
+
+            <div class="slider-container">
+                <div class="slider-label"><span>Learning Rate</span> <span id="valLr" style="color:var(--accent)">0.1</span></div>
+                <input type="range" min="0" max="50" value="10" oninput="updateParam('lr', this.value)">
+            </div>
+        </div>
+
+        <div style="margin-top:auto;">
+            <div class="section-title">Session Stats</div>
+            <div class="bar-row"><span>Episodes:</span> <span id="statEp" style="color:#fff">0</span></div>
+            <div class="bar-row"><span>Win Rate:</span> <span id="statWr" style="color:#fff">0%</span></div>
+            <br>
+            <button class="danger" onclick="wipeBrain()">☢️ WIPE BRAIN (RESET)</button>
+        </div>
+    </div>
+
+    <div class="stage">
+        <div class="game-frame">
+            <div class="overlay-score">
+                <span id="scoreL">0</span>
+                <span style="opacity:0.3; font-size:2rem; margin:10px 30px;">vs</span>
+                <span id="scoreR">0</span>
+            </div>
+            <canvas id="gameCanvas" width="800" height="500"></canvas>
+        </div>
+
+        <div class="hud-panel">
+            <div class="hud-card">
+                <div class="section-title" style="color:var(--accent)">AI Confidence</div>
+                <div class="bar-row">
+                    <span style="width:40px">UP</span>
+                    <div class="bar-track"><div id="barUp" class="bar-fill" style="background:var(--accent)"></div></div>
+                    <span id="txtUp" style="width:40px; text-align:right;">0.0</span>
+                </div>
+                <div class="bar-row">
+                    <span style="width:40px">DWN</span>
+                    <div class="bar-track"><div id="barDown" class="bar-fill" style="background:var(--fail)"></div></div>
+                    <span id="txtDown" style="width:40px; text-align:right;">0.0</span>
+                </div>
+                <div style="margin-top:10px; font-size:0.75rem; color:#555">
+                    Action: <span id="aiAction" style="color:#fff; font-weight:bold;">-</span>
+                </div>
+            </div>
+
+            <div class="hud-card">
+                <div class="section-title">Neural Activity (Hidden Layer)</div>
+                <div class="brain-grid" id="brainGrid">
+                    </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+/**
+ * --- 1. THE NEURAL NETWORK ---
+ * Input (5) -> Hidden (8) -> Output (2)
+ */
+class Brain {
+    constructor() {
+        this.inputSize = 5;
+        this.hiddenSize = 8;
+        this.outputSize = 2;
+        
+        // Weights: Initialize small to prevent initial bias
+        this.w1 = new Float32Array(this.inputSize * this.hiddenSize).map(() => (Math.random()-0.5) * 0.5);
+        this.w2 = new Float32Array(this.hiddenSize * this.outputSize).map(() => (Math.random()-0.5) * 0.5);
+        
+        this.b1 = new Float32Array(this.hiddenSize).fill(0);
+        this.b2 = new Float32Array(this.outputSize).fill(0);
+        
+        this.lr = 0.1;
+    }
+
+    // Forward Pass
+    predict(inputs) {
+        this.hidden = new Float32Array(this.hiddenSize);
+        // L1
+        for(let i=0; i<this.hiddenSize; i++) {
+            let sum = 0;
+            for(let j=0; j<this.inputSize; j++) sum += inputs[j] * this.w1[i*this.inputSize + j];
+            this.hidden[i] = Math.tanh(sum + this.b1[i]);
+        }
+        
+        // L2 (Output)
+        this.outputs = new Float32Array(this.outputSize);
+        for(let i=0; i<this.outputSize; i++) {
+            let sum = 0;
+            for(let j=0; j<this.hiddenSize; j++) sum += this.hidden[j] * this.w2[i*this.hiddenSize + j];
+            this.outputs[i] = sum + this.b2[i];
+        }
+        return this.outputs;
+    }
+
+    // Backpropagation
+    train(inputs, targets) {
+        // Re-calculate forward to be safe
+        this.predict(inputs);
+        
+        let outErrs = new Float32Array(this.outputSize);
+        for(let i=0; i<this.outputSize; i++) outErrs[i] = targets[i] - this.outputs[i];
+
+        // Hidden Layer Errors
+        let hErrs = new Float32Array(this.hiddenSize);
+        for(let i=0; i<this.hiddenSize; i++) {
+            let err = 0;
+            for(let j=0; j<this.outputSize; j++) err += outErrs[j] * this.w2[j*this.hiddenSize + i];
+            hErrs[i] = err * (1 - this.hidden[i]*this.hidden[i]); // Tanh derivative
+        }
+
+        // Update W2
+        for(let i=0; i<this.outputSize; i++) {
+            for(let j=0; j<this.hiddenSize; j++) {
+                this.w2[i*this.hiddenSize + j] += this.lr * outErrs[i] * this.hidden[j];
+            }
+            this.b2[i] += this.lr * outErrs[i];
+        }
+
+        // Update W1
+        for(let i=0; i<this.hiddenSize; i++) {
+            for(let j=0; j<this.inputSize; j++) {
+                this.w1[i*this.inputSize + j] += this.lr * hErrs[i] * inputs[j];
+            }
+            this.b1[i] += this.lr * hErrs[i];
+        }
+    }
+}
+
+/**
+ * --- 2. GAME ENGINE ---
+ */
+const cvs = document.getElementById('gameCanvas');
+const ctx = cvs.getContext('2d');
+const W = cvs.width, H = cvs.height;
+const PAD_H = 80, PAD_W = 15;
+const BALL_R = 8;
+
+const PADDLE_SPEED = 520; // px/s
+const AI_PADDLE_SPEED = 560; // px/s
+const MAX_BOUNCE_ANGLE = Math.PI * 0.35; // ~63deg
+const BALL_SPEED = 440; // px/s (constant)
+const BALL_SPEED_MAX = 1050; // safety clamp
+const BALL_SPEED_HIT_INC = 0; // px/s (disabled)
+const SPIN_FACTOR = 0.14; // scales paddle vy into ball vy
+const WARP_DT = 1 / 240;
+const WARP_TIME_BUDGET_MS = 90; // higher = faster training, less responsive UI
+const WARP_DRAW_EVERY_MS = 180;
+const WARP_STEP_CHUNK = 4096; // run this many steps before checking time
+const WARP_MAX_STEPS_PER_FRAME = 300000; // safety cap
+
+function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+}
+
+function hypot2(x, y) {
+    return Math.sqrt(x * x + y * y);
+}
+
+// State
+let mode = 'human';
+let warp = false;
+let aiBrain = new Brain();
+
+// Metrics
+let episodes = 0;
+let aiWins = 0;
+let epsilon = 0.5; // Start high for visible randomness
+const EPS_DECAY = 0.995;
+
+// Objects
+const ball = { x: W / 2, y: H / 2, vx: BALL_SPEED, vy: 0, r: BALL_R };
+const pLeft = { x: 20, y: H / 2 - PAD_H / 2, vy: 0, score: 0 };
+const pRight = { x: W - 20 - PAD_W, y: H / 2 - PAD_H / 2, vy: 0, score: 0 };
+
+// Input
+let paused = false;
+let pointerY = H / 2;
+let pointerActive = false;
+let lastPointerMs = 0;
+const keys = { up: false, down: false };
+
+// Brain Viz Grid
+const brainGrid = document.getElementById('brainGrid');
+for(let i=0; i<32; i++) { // 32 dummy cells for visual flair
+    let d = document.createElement('div');
+    d.className = 'brain-cell';
+    brainGrid.appendChild(d);
+}
+
+function resetRound() {
+    ball.x = W / 2;
+    ball.y = H / 2;
+    const dir = Math.random() > 0.5 ? 1 : -1;
+    const angle = (Math.random() * 2 - 1) * (Math.PI * 0.25); // +/- 45deg
+    const speed = BALL_SPEED;
+    ball.vx = dir * (speed * Math.cos(angle));
+    ball.vy = speed * Math.sin(angle);
+    
+    episodes++;
+    // Decay randomness
+    if(epsilon > 0.05) epsilon *= EPS_DECAY;
+    
+    // Update UI (throttle when warping)
+    if(!warp || episodes % 50 === 0) {
+        document.getElementById('statEp').innerText = episodes;
+        document.getElementById('statWr').innerText = Math.floor((aiWins/Math.max(1, episodes))*100) + "%";
+    }
+    
+    // Sync slider to decay
+    if(!warp) {
+        document.getElementById('valEps').innerText = Math.floor(epsilon*100) + "%";
+        document.querySelector('input[oninput*="eps"]').value = Math.floor(epsilon*100);
+    }
+}
+
+function wipeBrain() {
+    aiBrain = new Brain();
+    epsilon = 0.8; // Set high randomness so user sees it fail
+    episodes = 0; aiWins = 0;
+    pLeft.score = 0; pRight.score = 0;
+    resetRound();
+}
+
+function bounceOffPaddle(paddle, dir) {
+    // dir: +1 means ball should go right, -1 means ball should go left
+    const paddleCenter = paddle.y + PAD_H / 2;
+    const rel = clamp((ball.y - paddleCenter) / (PAD_H / 2), -1, 1);
+    const angle = rel * MAX_BOUNCE_ANGLE;
+
+    // Hard-lock speed (no acceleration over time)
+    const speed = BALL_SPEED;
+
+    let vx = dir * speed * Math.cos(angle);
+    let vy = speed * Math.sin(angle);
+
+    // Add a bit of "spin" based on paddle motion
+    vy += paddle.vy * SPIN_FACTOR;
+
+    // Renormalize after spin so the ball doesn't gain speed
+    const mag = hypot2(vx, vy);
+    if(mag > 1e-6) {
+        vx = (vx / mag) * speed;
+        vy = (vy / mag) * speed;
+    }
+
+    // Avoid near-vertical stalls
+    const minAbsVx = 0.22 * speed;
+    if(Math.abs(vx) < minAbsVx) {
+        vx = dir * minAbsVx;
+        // Preserve vy sign but keep overall speed close
+        const targetVy = Math.sign(vy || 1) * Math.sqrt(Math.max(0, speed * speed - vx * vx));
+        vy = clamp(targetVy, -BALL_SPEED_MAX, BALL_SPEED_MAX);
+    }
+
+    ball.vx = vx;
+    ball.vy = vy;
+}
+
+/**
+ * --- 3. LOGIC ---
+ */
+function update(dt) {
+    // Paddle velocities for spin
+    const prevLeftY = pLeft.y;
+    const prevRightY = pRight.y;
+
+    // 1. Left Paddle Logic
+    if(mode === 'human') {
+        if(keys.up || keys.down) {
+            const dir = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+            pLeft.y += dir * PADDLE_SPEED * dt;
+        } else if(pointerActive && (performance.now() - lastPointerMs) < 350) {
+            const target = pointerY - PAD_H / 2;
+            const t = clamp(14 * dt, 0, 1);
+            pLeft.y = pLeft.y + (target - pLeft.y) * t;
+        }
+    } else {
+        // Simple heuristic bot
+        let center = pLeft.y + PAD_H/2;
+        const dead = 14;
+        if(center < ball.y - dead) pLeft.y += (PADDLE_SPEED * 0.9) * dt;
+        else if(center > ball.y + dead) pLeft.y -= (PADDLE_SPEED * 0.9) * dt;
+    }
+    // Clamp Left
+    pLeft.y = Math.max(0, Math.min(H-PAD_H, pLeft.y));
+
+    // 2. Right Paddle (THE AI) Logic
+    // Inputs: Ball X, Ball Y, Velocity X, Velocity Y, Paddle Y
+    // Normalize inputs to 0-1 (roughly) for stability
+    let inputs = [ ball.x/W, ball.y/H, ball.vx/BALL_SPEED_MAX, ball.vy/BALL_SPEED_MAX, pRight.y/H ];
+    
+    let outputs = aiBrain.predict(inputs);
+    let action = 0; // 0=Up, 1=Down, 2=Stay (Optional, stick to 2 for now)
+
+    const HOLD_DEADZONE = 10;
+    
+    // Epsilon Greedy (Random vs Brain)
+    let isRandom = false;
+    if(Math.random() < epsilon) {
+        action = Math.random()<0.5 ? 0 : 1;
+        isRandom = true;
+    } else {
+        action = outputs[0] > outputs[1] ? 0 : 1;
+    }
+
+    // Desired tracking: follow ball only when it's moving toward AI; otherwise recenter.
+    const rightCenter = pRight.y + PAD_H / 2;
+    const desiredY = (ball.vx > 0) ? ball.y : (H / 2);
+    const err = desiredY - rightCenter;
+
+    // Move AI (with deadzone to prevent jitter)
+    let dir = action === 0 ? -1 : 1;
+    if(Math.abs(err) <= HOLD_DEADZONE) dir = 0;
+    pRight.y += dir * AI_PADDLE_SPEED * dt;
+    
+    // Clamp AI
+    pRight.y = Math.max(0, Math.min(H-PAD_H, pRight.y));
+
+    // Current paddle velocities (used for spin)
+    pLeft.vy = (pLeft.y - prevLeftY) / Math.max(1e-6, dt);
+    pRight.vy = (pRight.y - prevRightY) / Math.max(1e-6, dt);
+
+    // 3. TRAINING
+    // Heuristic target: move toward desiredY (ball when approaching; center otherwise), with deadzone.
+    let targets = [0, 0];
+    const rightCenter2 = pRight.y + PAD_H / 2;
+    const err2 = desiredY - rightCenter2;
+    if(Math.abs(err2) <= HOLD_DEADZONE) {
+        targets[0] = 0.15;
+        targets[1] = 0.15;
+    } else {
+        const wantDown = err2 > 0 ? 1 : 0;
+        targets[wantDown] = 0.8;
+        targets[1 - wantDown] = -0.5;
+    }
+    
+    aiBrain.train(inputs, targets);
+
+    // 4. Viz Updates (Only if not warping for performance)
+    if(!warp) {
+        // Confidence Bars
+        let upPct = (outputs[0]+1)/2 * 100;
+        let dnPct = (outputs[1]+1)/2 * 100;
+        document.getElementById('barUp').style.width = upPct+"%";
+        document.getElementById('barDown').style.width = dnPct+"%";
+        document.getElementById('txtUp').innerText = outputs[0].toFixed(2);
+        document.getElementById('txtDown').innerText = outputs[1].toFixed(2);
+        
+        let actText = dir === 0 ? "HOLD" : (action === 0 ? "UP" : "DOWN");
+        if(isRandom) actText += " (RAND)";
+        document.getElementById('aiAction').innerText = actText;
+        document.getElementById('aiAction').style.color = isRandom ? "#aaa" : "#fff";
+
+        // Brain Grid Animation
+        let cells = document.querySelectorAll('.brain-cell');
+        // Visualize hidden layer activations roughly
+        for(let i=0; i<aiBrain.hidden.length; i++) {
+            // Map cells to hidden neurons (cycling if we have more cells)
+            let val = Math.abs(aiBrain.hidden[i]);
+            let brightness = Math.floor(val * 255);
+            if(cells[i]) cells[i].style.background = `rgb(0, ${brightness}, ${brightness/2})`;
+        }
+    }
+
+    // 5. Physics
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    // Bounce Y
+    if(ball.y - ball.r <= 0) {
+        ball.y = ball.r;
+        ball.vy = Math.abs(ball.vy);
+    } else if(ball.y + ball.r >= H) {
+        ball.y = H - ball.r;
+        ball.vy = -Math.abs(ball.vy);
+    }
+
+    // Bounce Paddles
+    // Left
+    if(
+        ball.vx < 0 &&
+        (ball.x - ball.r) <= (pLeft.x + PAD_W) &&
+        (ball.x + ball.r) >= pLeft.x &&
+        (ball.y + ball.r) >= pLeft.y &&
+        (ball.y - ball.r) <= (pLeft.y + PAD_H)
+    ) {
+        ball.x = pLeft.x + PAD_W + ball.r;
+        bounceOffPaddle(pLeft, +1);
+    }
+    // Right
+    if(
+        ball.vx > 0 &&
+        (ball.x + ball.r) >= pRight.x &&
+        (ball.x - ball.r) <= (pRight.x + PAD_W) &&
+        (ball.y + ball.r) >= pRight.y &&
+        (ball.y - ball.r) <= (pRight.y + PAD_H)
+    ) {
+        ball.x = pRight.x - ball.r;
+        bounceOffPaddle(pRight, -1);
+    }
+
+    // Scoring
+    if(ball.x + ball.r < 0) {
+        pRight.score++; aiWins++; resetRound();
+    }
+    if(ball.x - ball.r > W) {
+        pLeft.score++; resetRound();
+    }
+
+}
+
+function draw() {
+    // BG
+    ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
+    
+    // Net
+    ctx.strokeStyle = '#222'; ctx.setLineDash([10,20]); ctx.beginPath();
+    ctx.moveTo(W/2,0); ctx.lineTo(W/2,H); ctx.stroke();
+    
+    // Ball
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2); ctx.fill();
+    
+    // Paddles
+    ctx.fillStyle = '#888'; ctx.fillRect(pLeft.x, pLeft.y, PAD_W, PAD_H);
+    
+    // AI Paddle (Glows based on confidence)
+    ctx.fillStyle = '#00ff88'; 
+    ctx.shadowBlur = 15; ctx.shadowColor = '#00ff88';
+    ctx.fillRect(pRight.x, pRight.y, PAD_W, PAD_H);
+    ctx.shadowBlur = 0;
+    
+    // Update Score DOM
+    document.getElementById('scoreL').innerText = pLeft.score;
+    document.getElementById('scoreR').innerText = pRight.score;
+}
+
+// Loop
+let lastTs = performance.now();
+let lastWarpDrawMs = performance.now();
+function loop(ts) {
+    const now = ts ?? performance.now();
+    let dt = (now - lastTs) / 1000;
+    lastTs = now;
+
+    // Keep dt sane if tab was backgrounded
+    dt = clamp(dt, 0, 1 / 20);
+
+    if(!paused) {
+        if(warp) {
+            const start = performance.now();
+            let steps = 0;
+            while(true) {
+                const n = Math.min(WARP_STEP_CHUNK, WARP_MAX_STEPS_PER_FRAME - steps);
+                for(let i = 0; i < n; i++) update(WARP_DT);
+                steps += n;
+                if(steps >= WARP_MAX_STEPS_PER_FRAME) break;
+                if((performance.now() - start) >= WARP_TIME_BUDGET_MS) break;
+            }
+
+            if(start - lastWarpDrawMs >= WARP_DRAW_EVERY_MS) {
+                draw();
+                lastWarpDrawMs = start;
+            }
+        } else {
+            update(dt);
+            draw();
+        }
+    } else {
+        draw();
+    }
+    requestAnimationFrame(loop);
+}
+
+// Controls
+function setPointerFromClientY(clientY) {
+    const r = cvs.getBoundingClientRect();
+    pointerY = clamp(clientY - r.top, 0, H);
+    pointerActive = true;
+    lastPointerMs = performance.now();
+}
+
+cvs.addEventListener('mousemove', e => {
+    if(mode === 'human') setPointerFromClientY(e.clientY);
+});
+
+cvs.addEventListener('touchstart', e => {
+    if(mode !== 'human') return;
+    if(e.touches && e.touches.length) {
+        setPointerFromClientY(e.touches[0].clientY);
+        e.preventDefault();
+    }
+}, { passive: false });
+
+cvs.addEventListener('touchmove', e => {
+    if(mode !== 'human') return;
+    if(e.touches && e.touches.length) {
+        setPointerFromClientY(e.touches[0].clientY);
+        e.preventDefault();
+    }
+}, { passive: false });
+
+window.addEventListener('keydown', e => {
+    if(e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = true;
+    if(e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = true;
+    if(e.key === ' ' || e.key === 'p' || e.key === 'P') paused = !paused;
+});
+
+window.addEventListener('keyup', e => {
+    if(e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = false;
+    if(e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = false;
+});
+
+function setMode(m) {
+    mode = m;
+    document.getElementById('btnHuman').className = m==='human'?'active':'';
+    document.getElementById('btnAi').className = m==='ai'?'active':'';
+}
+
+function toggleWarp() {
+    warp = document.getElementById('warpCheck').checked;
+}
+
+function updateParam(k, v) {
+    if(k==='eps') {
+        epsilon = v/100;
+        document.getElementById('valEps').innerText = v+"%";
+    }
+    if(k==='lr') {
+        aiBrain.lr = v/100;
+        document.getElementById('valLr').innerText = aiBrain.lr;
+    }
+}
+
+// Init
+resetRound();
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>

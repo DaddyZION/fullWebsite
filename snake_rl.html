@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Snake AI - Deep Q-Learning</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .site-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; }
+    </style>
+    <style>
+        :root {
+            --bg: #0f111a;
+            --panel: #1a1d29;
+            --accent: #00ff88;
+            --accent-dim: rgba(0, 255, 136, 0.1);
+            --danger: #ff4455;
+            --success: #00ff88;
+            --warn: #f59e0b;
+            --purple: #8b5cf6;
+            --cyan: #00d4ff;
+            --text: #e0e6ed;
+            --text-dim: #94a3b8;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 340px;
+            background: var(--panel);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            box-shadow: 4px 0 20px rgba(0,0,0,0.3);
+            overflow-y: auto;
+            z-index: 10;
+        }
+
+        .main-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        h1 { margin: 0; font-size: 1.5rem; letter-spacing: 1px; color: var(--accent); }
+        h3 { margin: 0 0 10px 0; font-size: 0.8rem; text-transform: uppercase; color: var(--text-dim); border-bottom: 1px solid #333; padding-bottom: 5px; letter-spacing: 1px; }
+
+        .control-group { margin-bottom: 5px; }
+        .control-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 5px; }
+        
+        input[type=range] { width: 100%; cursor: pointer; accent-color: var(--accent); }
+        
+        button {
+            background: #2b3040;
+            border: 1px solid #3f465a;
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.8rem;
+        }
+        button:hover { background: #3f465a; border-color: var(--text-dim); }
+        button.primary { background: var(--accent); color: #000; border: none; }
+        button.primary:hover { background: #33ffaa; }
+        button.danger { color: var(--danger); border-color: #552222; }
+        button.danger:hover { background: var(--danger); color: #fff; }
+        button.active { background: var(--success); color: #000; border: none; }
+
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-full { width: 100%; margin-top: 5px; }
+
+        /* TOGGLE BOX */
+        .toggle-box {
+            background: #151822;
+            border: 1px solid #2a2f3a;
+            padding: 10px 12px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .toggle-box.cyan { background: #0f1520; border-color: #1a3040; }
+        .toggle-box.green { background: #0f1a15; border-color: #1a3d2e; }
+        .toggle-box.purple { background: #150f20; border-color: #2d1a40; }
+
+        .toggle-label {
+            display: flex;
+            flex-direction: column;
+        }
+        .toggle-label span:first-child { font-weight: bold; font-size: 0.8rem; }
+        .toggle-label span:last-child { font-size: 0.65rem; color: #556; margin-top: 2px; }
+
+        /* TOGGLE SWITCH */
+        .toggle-switch {
+            position: relative; display: inline-block; width: 40px; height: 20px; flex-shrink: 0;
+        }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #3f465a; transition: .4s; border-radius: 20px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px;
+            background-color: white; transition: .4s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--success); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        /* CANVAS */
+        .canvas-container {
+            position: relative;
+        }
+        #gameCanvas {
+            background: #000;
+            border-radius: 8px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+        #overlayCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            background: transparent;
+        }
+
+        .hud-overlay {
+            position: absolute; top: 20px;
+            background: rgba(15, 17, 26, 0.9);
+            padding: 10px 20px; border-radius: 20px; border: 1px solid #333;
+            display: flex; gap: 20px; backdrop-filter: blur(4px);
+        }
+        .hud-item { display: flex; flex-direction: column; align-items: center; }
+        .hud-label { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; }
+        .hud-val { font-family: 'Courier New', monospace; font-weight: bold; font-size: 1rem; }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .stat-box {
+            background: #0a0c12;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            border: 1px solid #222;
+        }
+        .stat-box .value {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--accent);
+            font-family: 'Courier New', monospace;
+        }
+        .stat-box .label {
+            font-size: 0.6rem;
+            color: #666;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+        .stat-box.success .value { color: var(--success); }
+        .stat-box.warn .value { color: var(--warn); }
+        .stat-box.danger .value { color: var(--danger); }
+        .stat-box.purple .value { color: var(--purple); }
+        .stat-box.cyan .value { color: var(--cyan); }
+
+        /* State display */
+        .state-display {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.7rem;
+            margin-top: 10px;
+        }
+        .state-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 3px 0;
+            border-bottom: 1px solid #1a1a1a;
+        }
+        .state-row:last-child { border-bottom: none; }
+        .state-name { color: var(--text-dim); }
+        .state-val { color: var(--cyan); }
+        .state-val.danger { color: var(--danger); }
+        .state-val.safe { color: var(--success); }
+
+        /* Q-Values display */
+        .q-display {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+            margin-top: 10px;
+        }
+        .q-item {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 4px;
+            padding: 6px;
+            text-align: center;
+            font-size: 0.7rem;
+        }
+        .q-item .dir { color: var(--text-dim); font-size: 0.65rem; }
+        .q-item .val { 
+            font-family: monospace; 
+            font-weight: bold;
+            margin-top: 2px;
+        }
+        .q-item.best { border-color: var(--success); background: rgba(0, 255, 136, 0.1); }
+        .q-item.best .val { color: var(--success); }
+
+        /* Chart */
+        .chart-container {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+        .chart-container canvas { width: 100%; }
+
+        /* Notification */
+        .notification {
+            position: fixed;
+            bottom: -60px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--panel);
+            padding: 12px 24px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            transition: bottom 0.3s;
+            z-index: 1000;
+        }
+        .notification.show { bottom: 30px; }
+        .notification.success { border-color: var(--success); color: var(--success); }
+        .notification.danger { border-color: var(--danger); color: var(--danger); }
+
+        /* Section headers */
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            padding: 5px 0;
+        }
+        .section-header:hover { opacity: 0.8; }
+        .collapse-icon { transition: transform 0.3s; }
+        .section-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+        .section-content {
+            max-height: 500px;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .section-content.collapsed { max-height: 0; }
+
+        /* High score */
+        .high-score {
+            background: linear-gradient(135deg, rgba(255, 215, 0, 0.1), rgba(255, 165, 0, 0.1));
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        .high-score .trophy { font-size: 2rem; }
+        .high-score .score {
+            font-size: 2rem;
+            font-weight: bold;
+            color: gold;
+            font-family: 'Courier New', monospace;
+        }
+        .high-score .label {
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <div class="nav-links">
+            <a href="pong.html">Pong AI</a>
+            <a href="flappy_ai.html">Flappy AI</a>
+            <a href="RL%20vis.html">Q-Learning</a>
+            <a href="snake_rl.html" class="active">Snake AI</a>
+            <a href="snake_dqn.html">DQN Snake</a>
+            <a href="cartpole_rl.html">Cart Pole</a>
+        </div>
+    </nav>
+
+    <div class="sidebar" style="margin-top: 50px;">
+        <h1>🐍 SNAKE AI</h1>
+        <p style="font-size: 0.75rem; color: var(--text-dim); margin-top: -5px;">Deep Q-Learning Neural Network</p>
+
+        <div class="high-score">
+            <div class="trophy">🏆</div>
+            <div class="score" id="highScore">0</div>
+            <div class="label">High Score</div>
+        </div>
+
+        <div class="control-group">
+            <h3>📐 Board Size</h3>
+            <div class="control-row">
+                <span>Grid Size</span> <span id="valGridSize" class="state-val">20x20</span>
+            </div>
+            <input type="range" min="8" max="30" value="20" id="gridSizeSlider" oninput="updateGridSizePreview(this.value)">
+            <button class="btn-full" onclick="applyGridSize()">Apply Size (Resets Game)</button>
+        </div>
+
+        <div class="control-group">
+            <h3>🎮 Controls</h3>
+            <div class="btn-grid">
+                <button id="btnPause" class="primary" onclick="togglePause()">⏸️ PAUSE</button>
+                <button id="btnWarp" onclick="toggleWarp()">⚡ WARP</button>
+            </div>
+            <div class="control-row" style="margin-top:8px;">
+                <span>Warp Multiplier</span> <span id="valWarp" class="state-val">50x</span>
+            </div>
+            <input type="range" min="10" max="200" value="50" id="warpSlider" oninput="warpMultiplier = +this.value; document.getElementById('valWarp').innerText = this.value + 'x';">
+            <button class="btn-full danger" onclick="resetBrain()">☢️ RESET AI</button>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">👁️ Visualization</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 300px;">
+                <div class="toggle-box cyan" style="margin-top:10px;">
+                    <div class="toggle-label">
+                        <span style="color:var(--cyan)">🔍 SHOW VISION</span>
+                        <span>Display snake's vision rays</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showVision" checked onchange="showVisionToggle = this.checked">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="toggle-box green">
+                    <div class="toggle-label">
+                        <span style="color:var(--success)">🧠 SHOW Q-VALUES</span>
+                        <span>Display decision values</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showQValues" checked onchange="showQValuesToggle = this.checked">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="toggle-box purple">
+                    <div class="toggle-label">
+                        <span style="color:var(--purple)">✨ PARTICLES</span>
+                        <span>Visual effects on events</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showParticles" checked onchange="showParticlesToggle = this.checked">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🧠 Learning Parameters</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 300px;">
+                <div class="control-row" style="margin-top:10px;">
+                    <span>Exploration (ε)</span> <span id="valEps" class="state-val">30%</span>
+                </div>
+                <input type="range" min="0" max="100" value="30" oninput="updateParam('epsilon', this.value)">
+                
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Learning Rate (α)</span> <span id="valAlpha" class="state-val">0.10</span>
+                </div>
+                <input type="range" min="1" max="50" value="10" oninput="updateParam('alpha', this.value)">
+                
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Discount (γ)</span> <span id="valGamma" class="state-val">0.95</span>
+                </div>
+                <input type="range" min="50" max="99" value="95" oninput="updateParam('gamma', this.value)">
+
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Speed</span> <span id="valSpeed" class="state-val">10</span>
+                </div>
+                <input type="range" min="1" max="60" value="10" oninput="params.speed = +this.value; document.getElementById('valSpeed').innerText = this.value;">
+
+                <div class="toggle-box green" style="margin-top:10px; margin-bottom:0;">
+                    <div class="toggle-label">
+                        <span style="color:var(--success)">📉 AUTO ε-DECAY</span>
+                        <span>Reduce exploration over time</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="autoDecayToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>🔬 Current State</h3>
+            <div class="state-display" id="stateDisplay">
+                <div class="state-row"><span class="state-name">Danger Ahead</span><span class="state-val" id="sDanger">-</span></div>
+                <div class="state-row"><span class="state-name">Danger Left</span><span class="state-val" id="sDangerL">-</span></div>
+                <div class="state-row"><span class="state-name">Danger Right</span><span class="state-val" id="sDangerR">-</span></div>
+                <div class="state-row"><span class="state-name">Food Direction</span><span class="state-val" id="sFoodDir">-</span></div>
+            </div>
+            <div class="q-display">
+                <div class="q-item" id="qLeft"><div class="dir">← LEFT</div><div class="val">0.00</div></div>
+                <div class="q-item" id="qStraight"><div class="dir">↑ STRAIGHT</div><div class="val">0.00</div></div>
+                <div class="q-item" id="qRight"><div class="dir">→ RIGHT</div><div class="val">0.00</div></div>
+                <div class="q-item" id="qBack"><div class="dir">↓ BACK</div><div class="val">0.00</div></div>
+            </div>
+        </div>
+
+        <div style="margin-top:auto;">
+            <h3>Session Stats</h3>
+            <div class="stats-grid">
+                <div class="stat-box cyan">
+                    <div class="value" id="statGames">0</div>
+                    <div class="label">Games</div>
+                </div>
+                <div class="stat-box success">
+                    <div class="value" id="statAvgScore">0</div>
+                    <div class="label">Avg Score</div>
+                </div>
+                <div class="stat-box warn">
+                    <div class="value" id="statBestRecent">0</div>
+                    <div class="label">Best (Last 50)</div>
+                </div>
+                <div class="stat-box purple">
+                    <div class="value" id="statTotalFood">0</div>
+                    <div class="label">Total Food</div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="chartCanvas" width="300" height="60"></canvas>
+            </div>
+            <div style="font-size:0.6rem; color:#555; text-align:center; margin-top:4px;">Score History (last 100 games)</div>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="600" height="600"></canvas>
+            <canvas id="overlayCanvas" width="600" height="600"></canvas>
+        </div>
+        
+        <div class="hud-overlay">
+            <div class="hud-item">
+                <div class="hud-label">Game</div>
+                <div class="hud-val" id="hudGame">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Score</div>
+                <div class="hud-val" id="hudScore" style="color: var(--success)">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Length</div>
+                <div class="hud-val" id="hudLength">3</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Steps</div>
+                <div class="hud-val" id="hudSteps">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">ε</div>
+                <div class="hud-val" id="hudEps">30%</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="notification" id="notification"></div>
+
+    <script>
+/* ===== SNAKE RL - DEEP Q-LEARNING ===== */
+
+// Grid settings - now dynamic
+let GRID_SIZE = 20;
+let TILE_SIZE = 30;
+let COLS = GRID_SIZE;
+let ROWS = GRID_SIZE;
+
+// Canvas setup
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const overlayCanvas = document.getElementById('overlayCanvas');
+const overlayCtx = overlayCanvas.getContext('2d');
+const chartCanvas = document.getElementById('chartCanvas');
+const chartCtx = chartCanvas.getContext('2d');
+
+// Directions: 0=UP, 1=RIGHT, 2=DOWN, 3=LEFT
+const DIRECTIONS = [
+    { x: 0, y: -1 },  // UP
+    { x: 1, y: 0 },   // RIGHT
+    { x: 0, y: 1 },   // DOWN
+    { x: -1, y: 0 }   // LEFT
+];
+
+// Game state
+let snake = [];
+let food = { x: 0, y: 0 };
+let direction = 1; // Start going right
+let score = 0;
+let steps = 0;
+let gameCount = 0;
+let highScore = 0;
+let totalFood = 0;
+let scoreHistory = [];
+let particles = [];
+let stepsWithoutFood = 0;
+const MAX_STEPS_WITHOUT_FOOD = 200;
+
+// Parameters
+let params = {
+    epsilon: 0.3,
+    alpha: 0.1,
+    gamma: 0.95,
+    speed: 10
+};
+
+// Q-Table: State -> Action -> Value
+// State is encoded as a string representing: danger_ahead, danger_left, danger_right, food_direction
+let qTable = {};
+
+// Visualization toggles
+let showVisionToggle = true;
+let showQValuesToggle = true;
+let showParticlesToggle = true;
+
+// Control state
+let isPaused = false;
+let isWarp = false;
+let warpMultiplier = 50;
+let lastTime = 0;
+let animationId;
+
+/* ===== INITIALIZATION ===== */
+function init() {
+    resetGame();
+    loop();
+}
+
+function resetGame() {
+    // Initialize snake in the middle
+    const startX = Math.floor(COLS / 2);
+    const startY = Math.floor(ROWS / 2);
+    snake = [
+        { x: startX, y: startY },
+        { x: startX - 1, y: startY },
+        { x: startX - 2, y: startY }
+    ];
+    direction = 1; // Right
+    score = 0;
+    steps = 0;
+    stepsWithoutFood = 0;
+    spawnFood();
+    updateHUD();
+}
+
+function spawnFood() {
+    let valid = false;
+    while (!valid) {
+        food.x = Math.floor(Math.random() * COLS);
+        food.y = Math.floor(Math.random() * ROWS);
+        // Check it's not on snake
+        valid = !snake.some(s => s.x === food.x && s.y === food.y);
+    }
+}
+
+function resetBrain() {
+    qTable = {};
+    scoreHistory = [];
+    gameCount = 0;
+    highScore = 0;
+    totalFood = 0;
+    params.epsilon = 0.3;
+    document.getElementById('valEps').innerText = '30%';
+    document.getElementById('hudEps').innerText = '30%';
+    document.getElementById('highScore').innerText = '0';
+    resetGame();
+    showNotification('AI brain wiped!', 'danger');
+}
+
+/* ===== STATE REPRESENTATION ===== */
+function getState() {
+    const head = snake[0];
+    
+    // Get relative direction vectors
+    const dirVec = DIRECTIONS[direction];
+    const leftDir = DIRECTIONS[(direction + 3) % 4];
+    const rightDir = DIRECTIONS[(direction + 1) % 4];
+    
+    // Check dangers
+    const dangerAhead = isDanger(head.x + dirVec.x, head.y + dirVec.y);
+    const dangerLeft = isDanger(head.x + leftDir.x, head.y + leftDir.y);
+    const dangerRight = isDanger(head.x + rightDir.x, head.y + rightDir.y);
+    
+    // Food direction relative to current heading
+    const foodDx = food.x - head.x;
+    const foodDy = food.y - head.y;
+    
+    // Convert to relative direction
+    // Based on current heading, is food: ahead, behind, left, right?
+    let foodDir = '';
+    
+    // Food ahead/behind
+    if (direction === 0) { // UP
+        if (foodDy < 0) foodDir += 'F';
+        else if (foodDy > 0) foodDir += 'B';
+        if (foodDx < 0) foodDir += 'L';
+        else if (foodDx > 0) foodDir += 'R';
+    } else if (direction === 1) { // RIGHT
+        if (foodDx > 0) foodDir += 'F';
+        else if (foodDx < 0) foodDir += 'B';
+        if (foodDy < 0) foodDir += 'L';
+        else if (foodDy > 0) foodDir += 'R';
+    } else if (direction === 2) { // DOWN
+        if (foodDy > 0) foodDir += 'F';
+        else if (foodDy < 0) foodDir += 'B';
+        if (foodDx > 0) foodDir += 'L';
+        else if (foodDx < 0) foodDir += 'R';
+    } else { // LEFT
+        if (foodDx < 0) foodDir += 'F';
+        else if (foodDx > 0) foodDir += 'B';
+        if (foodDy > 0) foodDir += 'L';
+        else if (foodDy < 0) foodDir += 'R';
+    }
+    
+    if (foodDir === '') foodDir = 'X'; // Food is at head position (shouldn't happen)
+    
+    return {
+        dangerAhead,
+        dangerLeft,
+        dangerRight,
+        foodDir,
+        key: `${dangerAhead ? 1 : 0}${dangerLeft ? 1 : 0}${dangerRight ? 1 : 0}_${foodDir}`
+    };
+}
+
+function isDanger(x, y) {
+    // Wall collision
+    if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return true;
+    // Self collision (excluding tail which will move)
+    for (let i = 0; i < snake.length - 1; i++) {
+        if (snake[i].x === x && snake[i].y === y) return true;
+    }
+    return false;
+}
+
+/* ===== Q-LEARNING ===== */
+function getQValues(stateKey) {
+    if (!qTable[stateKey]) {
+        // Initialize with small random values to break ties
+        qTable[stateKey] = [
+            Math.random() * 0.01,  // Turn left
+            Math.random() * 0.01,  // Go straight
+            Math.random() * 0.01   // Turn right
+        ];
+    }
+    return qTable[stateKey];
+}
+
+function chooseAction(state) {
+    const qValues = getQValues(state.key);
+    
+    // Epsilon-greedy with danger awareness
+    if (Math.random() < params.epsilon) {
+        // Random but prefer non-dangerous actions
+        const safeActions = [];
+        if (!state.dangerLeft) safeActions.push(0);
+        if (!state.dangerAhead) safeActions.push(1);
+        if (!state.dangerRight) safeActions.push(2);
+        
+        if (safeActions.length > 0 && Math.random() < 0.7) {
+            return safeActions[Math.floor(Math.random() * safeActions.length)];
+        }
+        return Math.floor(Math.random() * 3);
+    }
+    
+    // Greedy: choose best action
+    let maxQ = Math.max(...qValues);
+    let bestActions = qValues.map((q, i) => q === maxQ ? i : -1).filter(i => i !== -1);
+    return bestActions[Math.floor(Math.random() * bestActions.length)];
+}
+
+function updateQValue(stateKey, action, reward, nextStateKey, done) {
+    const qValues = getQValues(stateKey);
+    const nextQValues = getQValues(nextStateKey);
+    
+    const oldQ = qValues[action];
+    const maxNextQ = done ? 0 : Math.max(...nextQValues);
+    const newQ = oldQ + params.alpha * (reward + params.gamma * maxNextQ - oldQ);
+    
+    qTable[stateKey][action] = newQ;
+}
+
+/* ===== GAME STEP ===== */
+function step() {
+    const state = getState();
+    const action = chooseAction(state);
+    
+    // Apply action: 0=left, 1=straight, 2=right
+    if (action === 0) {
+        direction = (direction + 3) % 4; // Turn left
+    } else if (action === 2) {
+        direction = (direction + 1) % 4; // Turn right
+    }
+    // action === 1 means go straight (no direction change)
+    
+    // Move snake
+    const head = snake[0];
+    const dir = DIRECTIONS[direction];
+    const newHead = { x: head.x + dir.x, y: head.y + dir.y };
+    
+    // Check collisions
+    let reward = -0.01; // Small penalty for each step to encourage efficiency
+    let done = false;
+    
+    // Wall collision
+    if (newHead.x < 0 || newHead.x >= COLS || newHead.y < 0 || newHead.y >= ROWS) {
+        reward = -10;
+        done = true;
+        spawnParticles(head.x * TILE_SIZE + TILE_SIZE/2, head.y * TILE_SIZE + TILE_SIZE/2, '#ff4455');
+    }
+    // Self collision
+    else if (snake.some(s => s.x === newHead.x && s.y === newHead.y)) {
+        reward = -10;
+        done = true;
+        spawnParticles(head.x * TILE_SIZE + TILE_SIZE/2, head.y * TILE_SIZE + TILE_SIZE/2, '#ff4455');
+    }
+    // Food!
+    else if (newHead.x === food.x && newHead.y === food.y) {
+        reward = 10;
+        score++;
+        totalFood++;
+        stepsWithoutFood = 0;
+        snake.unshift(newHead);
+        spawnFood();
+        spawnParticles(newHead.x * TILE_SIZE + TILE_SIZE/2, newHead.y * TILE_SIZE + TILE_SIZE/2, '#00ff88');
+        
+        if (score > highScore) {
+            highScore = score;
+            document.getElementById('highScore').innerText = highScore;
+        }
+    }
+    // Normal move
+    else {
+        snake.unshift(newHead);
+        snake.pop();
+        stepsWithoutFood++;
+        
+        // Reward for moving toward food
+        const oldDist = Math.abs(head.x - food.x) + Math.abs(head.y - food.y);
+        const newDist = Math.abs(newHead.x - food.x) + Math.abs(newHead.y - food.y);
+        if (newDist < oldDist) {
+            reward = 0.1; // Small reward for getting closer
+        }
+    }
+    
+    // Timeout - snake is going in circles
+    if (stepsWithoutFood > MAX_STEPS_WITHOUT_FOOD) {
+        reward = -5;
+        done = true;
+    }
+    
+    steps++;
+    
+    // Update Q-value
+    const nextState = getState();
+    updateQValue(state.key, action, reward, nextState.key, done);
+    
+    // Update state display
+    updateStateDisplay(state, action);
+    
+    if (done) {
+        endGame();
+    }
+    
+    updateHUD();
+}
+
+function endGame() {
+    gameCount++;
+    scoreHistory.push(score);
+    if (scoreHistory.length > 100) scoreHistory.shift();
+    
+    // Epsilon decay
+    if (document.getElementById('autoDecayToggle').checked && params.epsilon > 0.01) {
+        params.epsilon *= 0.995;
+        document.getElementById('valEps').innerText = Math.round(params.epsilon * 100) + '%';
+        document.getElementById('hudEps').innerText = Math.round(params.epsilon * 100) + '%';
+    }
+    
+    updateStats();
+    resetGame();
+}
+
+/* ===== RENDERING ===== */
+function render() {
+    // Clear
+    ctx.fillStyle = '#0a0c12';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw grid
+    ctx.strokeStyle = '#1a1d29';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= COLS; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * TILE_SIZE, 0);
+        ctx.lineTo(i * TILE_SIZE, canvas.height);
+        ctx.stroke();
+    }
+    for (let j = 0; j <= ROWS; j++) {
+        ctx.beginPath();
+        ctx.moveTo(0, j * TILE_SIZE);
+        ctx.lineTo(canvas.width, j * TILE_SIZE);
+        ctx.stroke();
+    }
+    
+    // Draw vision rays if enabled
+    if (showVisionToggle && snake.length > 0) {
+        drawVision();
+    }
+    
+    // Draw food
+    ctx.fillStyle = '#ff6b6b';
+    ctx.shadowColor = '#ff6b6b';
+    ctx.shadowBlur = 15;
+    ctx.beginPath();
+    ctx.arc(
+        food.x * TILE_SIZE + TILE_SIZE / 2,
+        food.y * TILE_SIZE + TILE_SIZE / 2,
+        TILE_SIZE / 3,
+        0, Math.PI * 2
+    );
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    
+    // Draw food glow
+    ctx.fillStyle = 'rgba(255, 107, 107, 0.2)';
+    ctx.beginPath();
+    ctx.arc(
+        food.x * TILE_SIZE + TILE_SIZE / 2,
+        food.y * TILE_SIZE + TILE_SIZE / 2,
+        TILE_SIZE / 2,
+        0, Math.PI * 2
+    );
+    ctx.fill();
+    
+    // Draw snake
+    for (let i = 0; i < snake.length; i++) {
+        const seg = snake[i];
+        const isHead = i === 0;
+        
+        // Gradient from head to tail
+        const t = i / snake.length;
+        const r = Math.floor(0 + t * 20);
+        const g = Math.floor(255 - t * 100);
+        const b = Math.floor(136 - t * 50);
+        
+        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        
+        if (isHead) {
+            ctx.shadowColor = '#00ff88';
+            ctx.shadowBlur = 20;
+        }
+        
+        // Rounded rectangle for snake segment
+        const padding = 2;
+        const x = seg.x * TILE_SIZE + padding;
+        const y = seg.y * TILE_SIZE + padding;
+        const size = TILE_SIZE - padding * 2;
+        
+        ctx.beginPath();
+        ctx.roundRect(x, y, size, size, isHead ? 8 : 4);
+        ctx.fill();
+        
+        ctx.shadowBlur = 0;
+        
+        // Draw eyes on head
+        if (isHead) {
+            const dir = DIRECTIONS[direction];
+            const centerX = seg.x * TILE_SIZE + TILE_SIZE / 2;
+            const centerY = seg.y * TILE_SIZE + TILE_SIZE / 2;
+            
+            ctx.fillStyle = '#000';
+            
+            // Position eyes based on direction
+            let eye1x, eye1y, eye2x, eye2y;
+            const eyeOffset = 6;
+            const eyeForward = 4;
+            
+            if (direction === 0) { // UP
+                eye1x = centerX - eyeOffset;
+                eye2x = centerX + eyeOffset;
+                eye1y = eye2y = centerY - eyeForward;
+            } else if (direction === 1) { // RIGHT
+                eye1y = centerY - eyeOffset;
+                eye2y = centerY + eyeOffset;
+                eye1x = eye2x = centerX + eyeForward;
+            } else if (direction === 2) { // DOWN
+                eye1x = centerX - eyeOffset;
+                eye2x = centerX + eyeOffset;
+                eye1y = eye2y = centerY + eyeForward;
+            } else { // LEFT
+                eye1y = centerY - eyeOffset;
+                eye2y = centerY + eyeOffset;
+                eye1x = eye2x = centerX - eyeForward;
+            }
+            
+            ctx.beginPath();
+            ctx.arc(eye1x, eye1y, 3, 0, Math.PI * 2);
+            ctx.arc(eye2x, eye2y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    
+    // Draw particles on overlay
+    overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    if (showParticlesToggle) {
+        updateParticles();
+        drawParticles();
+    }
+}
+
+function drawVision() {
+    const head = snake[0];
+    const headX = head.x * TILE_SIZE + TILE_SIZE / 2;
+    const headY = head.y * TILE_SIZE + TILE_SIZE / 2;
+    
+    const state = getState();
+    const dirVec = DIRECTIONS[direction];
+    const leftDir = DIRECTIONS[(direction + 3) % 4];
+    const rightDir = DIRECTIONS[(direction + 1) % 4];
+    
+    // Draw vision lines
+    const rayLength = TILE_SIZE * 2;
+    
+    // Ahead
+    ctx.strokeStyle = state.dangerAhead ? 'rgba(255, 68, 85, 0.6)' : 'rgba(0, 255, 136, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(headX, headY);
+    ctx.lineTo(headX + dirVec.x * rayLength, headY + dirVec.y * rayLength);
+    ctx.stroke();
+    
+    // Left
+    ctx.strokeStyle = state.dangerLeft ? 'rgba(255, 68, 85, 0.6)' : 'rgba(0, 255, 136, 0.3)';
+    ctx.beginPath();
+    ctx.moveTo(headX, headY);
+    ctx.lineTo(headX + leftDir.x * rayLength, headY + leftDir.y * rayLength);
+    ctx.stroke();
+    
+    // Right
+    ctx.strokeStyle = state.dangerRight ? 'rgba(255, 68, 85, 0.6)' : 'rgba(0, 255, 136, 0.3)';
+    ctx.beginPath();
+    ctx.moveTo(headX, headY);
+    ctx.lineTo(headX + rightDir.x * rayLength, headY + rightDir.y * rayLength);
+    ctx.stroke();
+    
+    // Draw line to food
+    ctx.strokeStyle = 'rgba(255, 107, 107, 0.3)';
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(headX, headY);
+    ctx.lineTo(food.x * TILE_SIZE + TILE_SIZE / 2, food.y * TILE_SIZE + TILE_SIZE / 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+}
+
+/* ===== PARTICLES ===== */
+function spawnParticles(x, y, color) {
+    if (!showParticlesToggle) return;
+    for (let i = 0; i < 12; i++) {
+        const angle = (Math.PI * 2 / 12) * i + Math.random() * 0.5;
+        const speed = 2 + Math.random() * 3;
+        particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 1,
+            color,
+            size: 3 + Math.random() * 3
+        });
+    }
+}
+
+function updateParticles() {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.03;
+        p.vy += 0.1;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+}
+
+function drawParticles() {
+    for (const p of particles) {
+        overlayCtx.globalAlpha = p.life;
+        overlayCtx.fillStyle = p.color;
+        overlayCtx.beginPath();
+        overlayCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+        overlayCtx.fill();
+    }
+    overlayCtx.globalAlpha = 1;
+}
+
+/* ===== UI UPDATES ===== */
+function updateHUD() {
+    document.getElementById('hudGame').innerText = gameCount;
+    document.getElementById('hudScore').innerText = score;
+    document.getElementById('hudLength').innerText = snake.length;
+    document.getElementById('hudSteps').innerText = steps;
+}
+
+function updateStateDisplay(state, action) {
+    if (!showQValuesToggle) return;
+    
+    document.getElementById('sDanger').innerText = state.dangerAhead ? '⚠️ YES' : '✓ NO';
+    document.getElementById('sDanger').className = 'state-val ' + (state.dangerAhead ? 'danger' : 'safe');
+    
+    document.getElementById('sDangerL').innerText = state.dangerLeft ? '⚠️ YES' : '✓ NO';
+    document.getElementById('sDangerL').className = 'state-val ' + (state.dangerLeft ? 'danger' : 'safe');
+    
+    document.getElementById('sDangerR').innerText = state.dangerRight ? '⚠️ YES' : '✓ NO';
+    document.getElementById('sDangerR').className = 'state-val ' + (state.dangerRight ? 'danger' : 'safe');
+    
+    document.getElementById('sFoodDir').innerText = state.foodDir;
+    
+    // Update Q-value display
+    const qValues = getQValues(state.key);
+    const maxQ = Math.max(...qValues);
+    
+    ['qLeft', 'qStraight', 'qRight'].forEach((id, i) => {
+        const el = document.getElementById(id);
+        el.querySelector('.val').innerText = qValues[i].toFixed(2);
+        el.className = 'q-item' + (qValues[i] === maxQ ? ' best' : '');
+    });
+}
+
+function updateStats() {
+    document.getElementById('statGames').innerText = gameCount;
+    document.getElementById('statTotalFood').innerText = totalFood;
+    
+    if (scoreHistory.length > 0) {
+        const avg = scoreHistory.reduce((a, b) => a + b, 0) / scoreHistory.length;
+        document.getElementById('statAvgScore').innerText = avg.toFixed(1);
+        
+        const recent = scoreHistory.slice(-50);
+        const bestRecent = Math.max(...recent);
+        document.getElementById('statBestRecent').innerText = bestRecent;
+    }
+    
+    drawChart();
+}
+
+function drawChart() {
+    chartCtx.fillStyle = '#0a0c12';
+    chartCtx.fillRect(0, 0, chartCanvas.width, chartCanvas.height);
+    
+    if (scoreHistory.length < 2) return;
+    
+    const maxScore = Math.max(...scoreHistory, 1);
+    const w = chartCanvas.width;
+    const h = chartCanvas.height;
+    
+    // Draw line
+    chartCtx.strokeStyle = '#00ff88';
+    chartCtx.lineWidth = 1.5;
+    chartCtx.beginPath();
+    
+    for (let i = 0; i < scoreHistory.length; i++) {
+        const x = (i / (scoreHistory.length - 1)) * w;
+        const y = h - (scoreHistory[i] / maxScore) * h * 0.9 - 5;
+        
+        if (i === 0) chartCtx.moveTo(x, y);
+        else chartCtx.lineTo(x, y);
+    }
+    chartCtx.stroke();
+    
+    // Fill under
+    chartCtx.lineTo(w, h);
+    chartCtx.lineTo(0, h);
+    chartCtx.closePath();
+    chartCtx.fillStyle = 'rgba(0, 255, 136, 0.1)';
+    chartCtx.fill();
+}
+
+/* ===== CONTROLS ===== */
+function togglePause() {
+    isPaused = !isPaused;
+    document.getElementById('btnPause').innerText = isPaused ? '▶️ PLAY' : '⏸️ PAUSE';
+    document.getElementById('btnPause').classList.toggle('active', !isPaused);
+}
+
+function toggleWarp() {
+    isWarp = !isWarp;
+    document.getElementById('btnWarp').classList.toggle('active', isWarp);
+    showNotification(isWarp ? `WARP SPEED ${warpMultiplier}x!` : 'Normal speed', 'success');
+}
+
+function updateGridSizePreview(value) {
+    document.getElementById('valGridSize').innerText = value + 'x' + value;
+}
+
+function applyGridSize() {
+    const newSize = parseInt(document.getElementById('gridSizeSlider').value);
+    GRID_SIZE = newSize;
+    COLS = newSize;
+    ROWS = newSize;
+    
+    // Calculate tile size to fit canvas (max 600px)
+    TILE_SIZE = Math.floor(600 / newSize);
+    const canvasSize = TILE_SIZE * newSize;
+    
+    // Resize canvases
+    canvas.width = canvasSize;
+    canvas.height = canvasSize;
+    overlayCanvas.width = canvasSize;
+    overlayCanvas.height = canvasSize;
+    
+    // Reset everything
+    resetBrain();
+    showNotification(`Grid changed to ${newSize}x${newSize}!`, 'success');
+}
+
+function updateParam(param, value) {
+    if (param === 'epsilon') {
+        params.epsilon = value / 100;
+        document.getElementById('valEps').innerText = value + '%';
+        document.getElementById('hudEps').innerText = value + '%';
+    } else if (param === 'alpha') {
+        params.alpha = value / 100;
+        document.getElementById('valAlpha').innerText = (value / 100).toFixed(2);
+    } else if (param === 'gamma') {
+        params.gamma = value / 100;
+        document.getElementById('valGamma').innerText = (value / 100).toFixed(2);
+    }
+}
+
+function toggleSection(header) {
+    header.classList.toggle('collapsed');
+    header.nextElementSibling.classList.toggle('collapsed');
+}
+
+function showNotification(text, type) {
+    const notification = document.getElementById('notification');
+    notification.textContent = text;
+    notification.className = 'notification ' + type + ' show';
+    setTimeout(() => notification.classList.remove('show'), 1500);
+}
+
+/* ===== MAIN LOOP ===== */
+function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const delta = timestamp - lastTime;
+    
+    const stepsPerFrame = isWarp ? warpMultiplier : 1;
+    const interval = isWarp ? 16 : (1000 / params.speed);
+    
+    if (!isPaused && delta >= interval) {
+        for (let i = 0; i < stepsPerFrame; i++) {
+            step();
+        }
+        lastTime = timestamp;
+    }
+    
+    render();
+    animationId = requestAnimationFrame(loop);
+}
+
+// Start!
+init();
+    </script>
+</body>
+</html>

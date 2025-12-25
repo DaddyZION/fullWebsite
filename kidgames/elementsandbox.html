@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CHAOS SANDBOX</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #111;
+            font-family: 'Arial Rounded MT Bold', sans-serif;
+            touch-action: none;
+            user-select: none;
+        }
+        canvas { display: block; }
+        
+        #ui-container {
+            position: absolute;
+            top: 60px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            pointer-events: none;
+        }
+
+        #ui {
+            display: flex;
+            gap: 8px;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 12px;
+            border-radius: 16px;
+            border: 1px solid #444;
+            flex-wrap: wrap;
+            justify-content: center;
+            pointer-events: auto;
+            max-width: 95vw;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        .tool {
+            width: 45px;
+            height: 45px;
+            border-radius: 8px;
+            border: 2px solid #555;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+            transition: all 0.1s;
+            position: relative;
+            background: #222;
+        }
+        
+        .tool.active {
+            transform: scale(1.15) translateY(5px);
+            border-color: white;
+            z-index: 10;
+            box-shadow: 0 0 10px rgba(255,255,255,0.3);
+        }
+
+        .label {
+            position: absolute;
+            top: 55px;
+            background: #000;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            color: white;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+            white-space: nowrap;
+            border: 1px solid #333;
+        }
+        .tool:hover .label { opacity: 1; }
+        .tool:active { transform: scale(0.95); }
+
+        /* Specific Colors for Buttons */
+        .btn-sand { background: #e6c229; color: black; }
+        .btn-water { background: #00f2ff; color: black; }
+        .btn-stone { background: #7a7a7a; }
+        .btn-wood { background: #8B4513; }
+        .btn-plant { background: #2ecc71; }
+        .btn-fire { background: #e74c3c; animation: pulseRed 1s infinite; }
+        .btn-lava { background: #cf3308; border-color: #ffaa00; }
+        .btn-tnt { background: #444; color: #ff9999; }
+        .btn-fuse { background: #1a5c2d; color: #ffaa00; }
+        .btn-acid { background: #b8e994; color: black; }
+        .btn-eraser { background: #000; border-color: #ff0055; color: #ff0055; }
+
+        @keyframes pulseRed { 0% { box-shadow: 0 0 0 red; } 100% { box-shadow: 0 0 10px red; } }
+
+        #top-controls {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-sizing: border-box;
+            pointer-events: none;
+        }
+        
+        .action-btn {
+            pointer-events: auto;
+            background: #333;
+            color: white;
+            border: 2px solid #555;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #111;
+        }
+        .action-btn:active { transform: translateY(4px); box-shadow: none; }
+        .btn-clear { background: #ff0055; border-color: #990033; }
+        
+        #fps { color: #555; font-size: 12px; font-family: monospace; }
+
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+
+<div id="top-controls">
+    <div id="fps">FPS: 60</div>
+    <button class="action-btn btn-clear" onclick="resetWorld()">☢️ CLEAR</button>
+</div>
+
+<div id="ui-container">
+    <div id="ui">
+        <div class="tool btn-sand active" onclick="setTool(1)"><span class="label">SAND</span>🏖️</div>
+        <div class="tool btn-water" onclick="setTool(2)"><span class="label">WATER</span>💧</div>
+        <div class="tool btn-stone" onclick="setTool(3)"><span class="label">STONE</span>🧱</div>
+        <div class="tool btn-wood" onclick="setTool(4)"><span class="label">WOOD</span>🪵</div>
+        <div class="tool btn-plant" onclick="setTool(5)"><span class="label">PLANT</span>🌱</div>
+        <div class="tool btn-fire" onclick="setTool(6)"><span class="label">FIRE</span>🔥</div>
+        <div class="tool btn-lava" onclick="setTool(7)"><span class="label">LAVA</span>🌋</div>
+        <div class="tool btn-tnt" onclick="setTool(8)"><span class="label">TNT</span>🧨</div>
+        <div class="tool btn-fuse" onclick="setTool(9)"><span class="label">FUSE</span>🧶</div>
+        <div class="tool btn-acid" onclick="setTool(10)"><span class="label">ACID</span>🧪</div>
+        <div class="tool btn-eraser" onclick="setTool(0)"><span class="label">ERASE</span>❌</div>
+    </div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const fpsEl = document.getElementById('fps');
+
+    // --- Engine Config ---
+    const SCALE = 4; // Smaller scale = more pixels!
+    let cols, rows;
+    let grid = [];      // Stores element type ID
+    let nextGrid = [];  // Double buffering for smooth updating
+    
+    // Pixel Buffer for Rendering (Direct memory access)
+    let imgData;
+    let buf32; 
+
+    // Tools
+    let currentTool = 1; 
+    let mouse = { x: 0, y: 0, down: false, brushSize: 3 };
+
+    // --- Element Definitions ---
+    // ID: Name
+    // 0: Empty
+    // 1: Sand
+    // 2: Water
+    // 3: Stone
+    // 4: Wood
+    // 5: Plant
+    // 6: Fire
+    // 7: Lava
+    // 8: TNT
+    // 9: Fuse
+    // 10: Acid
+    // 11: Steam
+    // 12: Smoke
+    // 13: Ash
+
+    // Colors (0xAABBGGRR format because Little Endian)
+    const COL_EMPTY = 0xFF111111;
+    
+    function makeColor(r, g, b) {
+        return (255 << 24) | (b << 16) | (g << 8) | r;
+    }
+
+    function resetWorld() {
+        grid = new Uint8Array(cols * rows).fill(0);
+        // Draw floor
+        for(let x=0; x<cols; x++) grid[(rows-1)*cols+x] = 3;
+    }
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        cols = Math.floor(canvas.width / SCALE);
+        rows = Math.floor(canvas.height / SCALE);
+        
+        imgData = ctx.createImageData(canvas.width, canvas.height);
+        buf32 = new Uint32Array(imgData.data.buffer);
+        
+        resetWorld();
+    }
+    window.addEventListener('resize', resize);
+
+    function setTool(id) {
+        currentTool = id;
+        document.querySelectorAll('.tool').forEach(el => el.classList.remove('active'));
+        // Find button based on onclick attribute... simple hack
+        const btns = document.querySelectorAll('.tool');
+        if(id===1) btns[0].classList.add('active');
+        else if(id===2) btns[1].classList.add('active');
+        else if(id===3) btns[2].classList.add('active');
+        else if(id===4) btns[3].classList.add('active');
+        else if(id===5) btns[4].classList.add('active');
+        else if(id===6) btns[5].classList.add('active');
+        else if(id===7) btns[6].classList.add('active');
+        else if(id===8) btns[7].classList.add('active');
+        else if(id===9) btns[8].classList.add('active');
+        else if(id===10) btns[9].classList.add('active');
+        else if(id===0) btns[10].classList.add('active');
+    }
+
+    // --- Input Handling ---
+    function handleInput(e) {
+        e.preventDefault();
+        let cx = e.clientX || e.touches[0].clientX;
+        let cy = e.clientY || e.touches[0].clientY;
+        
+        let gx = Math.floor(cx / SCALE);
+        let gy = Math.floor(cy / SCALE);
+        
+        if (mouse.down) paint(gx, gy, currentTool);
+    }
+
+    function paint(gx, gy, type) {
+        const r = mouse.brushSize;
+        for(let y = -r; y <= r; y++) {
+            for(let x = -r; x <= r; x++) {
+                if(x*x + y*y <= r*r) {
+                    let px = gx + x;
+                    let py = gy + y;
+                    if(px >= 0 && px < cols && py >= 0 && py < rows) {
+                        // Don't replace solid stone/wood easily unless erasing or using fire/acid/TNT
+                        let idx = py * cols + px;
+                        let existing = grid[idx];
+                        
+                        if (type === 0) { // Eraser
+                            grid[idx] = 0;
+                        } else if (existing === 0 || existing === 2 || existing === 11) { // Empty/Water/Steam
+                            grid[idx] = type;
+                        } else if (type === 8 || type === 3 || type === 4) { // Solids overwrite everything
+                            grid[idx] = type;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    window.addEventListener('mousedown', e => { mouse.down = true; handleInput(e); });
+    window.addEventListener('mousemove', e => { if(mouse.down) handleInput(e); });
+    window.addEventListener('mouseup', () => mouse.down = false);
+    
+    window.addEventListener('touchstart', e => { mouse.down = true; handleInput(e); }, {passive:false});
+    window.addEventListener('touchmove', e => { if(mouse.down) handleInput(e); }, {passive:false});
+    window.addEventListener('touchend', () => mouse.down = false);
+
+
+    // --- SIMULATION ---
+    function update() {
+        // Iterate random direction to avoid bias
+        let startX = 0, endX = cols, stepX = 1;
+        if (Math.random() > 0.5) { startX = cols - 1; endX = -1; stepX = -1; }
+
+        for(let y = 0; y < rows; y++) {
+            // Process from bottom up for falling physics usually, but we check empty spots
+            // Actually, for single array, we must iterate properly.
+            // Let's iterate BOTTOM UP
+        }
+
+        // Direct grid manipulation
+        for(let y = rows - 1; y >= 0; y--) {
+            for(let x = startX; x !== endX; x += stepX) {
+                let i = y * cols + x;
+                let cell = grid[i];
+                if (cell === 0) continue;
+
+                let r = Math.random();
+                let below = i + cols;
+                let belowL = below - 1;
+                let belowR = below + 1;
+                let canFall = y < rows - 1;
+                
+                // 1. SAND
+                if (cell === 1) {
+                    if (canFall) {
+                        if (grid[below] === 0 || grid[below] === 2) { // Fall through air/water
+                            let swap = grid[below]; grid[below] = cell; grid[i] = swap;
+                        } else if (x > 0 && (grid[belowL] === 0 || grid[belowL] === 2)) {
+                            let swap = grid[belowL]; grid[belowL] = cell; grid[i] = swap;
+                        } else if (x < cols-1 && (grid[belowR] === 0 || grid[belowR] === 2)) {
+                            let swap = grid[belowR]; grid[belowR] = cell; grid[i] = swap;
+                        }
+                    }
+                }
+                
+                // 2. WATER
+                else if (cell === 2) {
+                    if (canFall) {
+                        if (grid[below] === 0) { grid[below] = 2; grid[i] = 0; }
+                        else if (x>0 && grid[belowL] === 0) { grid[belowL] = 2; grid[i] = 0; }
+                        else if (x<cols-1 && grid[belowR] === 0) { grid[belowR] = 2; grid[i] = 0; }
+                        else {
+                            // Flow horizontal
+                            let dir = r > 0.5 ? 1 : -1;
+                            if (x+dir >= 0 && x+dir < cols && grid[i+dir] === 0) {
+                                grid[i+dir] = 2; grid[i] = 0;
+                            }
+                        }
+                    }
+                }
+                
+                // 7. LAVA (Heavier, burns stuff)
+                else if (cell === 7) {
+                    // Turn water to stone/steam
+                    if (y>0 && grid[i-cols]===2) { grid[i-cols]=11; grid[i]=3; } // Cool top
+                    else if (x>0 && grid[i-1]===2) { grid[i-1]=11; grid[i]=3; }
+                    else if (x<cols-1 && grid[i+1]===2) { grid[i+1]=11; grid[i]=3; }
+                    else if (canFall && grid[below]===2) { grid[below]=11; grid[i]=3; }
+                    
+                    else if (canFall) {
+                        if (grid[below] === 0) { grid[below] = 7; grid[i] = 0; } // Fall slow?
+                        else if (x>0 && grid[belowL] === 0 && r < 0.2) { grid[belowL] = 7; grid[i] = 0; }
+                        else if (x<cols-1 && grid[belowR] === 0 && r < 0.2) { grid[belowR] = 7; grid[i] = 0; }
+                        else if (r < 0.1) { // Flow viscous
+                            let dir = Math.random() > 0.5 ? 1 : -1;
+                            if (x+dir >= 0 && x+dir < cols && grid[i+dir] === 0) {
+                                grid[i+dir] = 7; grid[i] = 0;
+                            }
+                        }
+                        
+                        // Burn Wood/Plant below
+                        if (grid[below] === 4 || grid[below] === 5) grid[below] = 6;
+                    }
+                }
+
+                // 6. FIRE
+                else if (cell === 6) {
+                    if (r < 0.15) { grid[i] = 0; continue; } // Burn out
+                    if (r < 0.05) { grid[i] = 12; continue; } // Turn to smoke
+                    
+                    // Rise
+                    if (y > 0 && grid[i-cols] === 0) {
+                        grid[i-cols] = 6; grid[i] = 0;
+                    }
+                    
+                    // Spread
+                    let sides = [i-1, i+1, i-cols, i+cols];
+                    for(let s of sides) {
+                        if (s >= 0 && s < grid.length) {
+                            let t = grid[s];
+                            if (t === 4 && Math.random()<0.05) grid[s] = 6; // Ignite Wood
+                            if (t === 5 && Math.random()<0.3) grid[s] = 6; // Ignite Plant
+                            if (t === 9 && Math.random()<0.5) grid[s] = 6; // Ignite Fuse
+                            if (t === 8 && Math.random()<0.5) explode(x, y); // TNT
+                            if (t === 2) { grid[i] = 0; grid[s] = 11; } // Water douses fire -> steam
+                        }
+                    }
+                }
+
+                // 11. STEAM / 12. SMOKE (Rise)
+                else if (cell === 11 || cell === 12) {
+                    if (y > 0) {
+                        if (grid[i-cols] === 0) { grid[i-cols] = cell; grid[i] = 0; }
+                        else if (x>0 && grid[i-cols-1] === 0) { grid[i-cols-1] = cell; grid[i] = 0; }
+                        else if (x<cols-1 && grid[i-cols+1] === 0) { grid[i-cols+1] = cell; grid[i] = 0; }
+                        else if (Math.random() < 0.2) { // Diffuse side
+                             let dir = Math.random() > 0.5 ? 1 : -1;
+                             if(x+dir>=0 && x+dir<cols && grid[i+dir]===0) { grid[i+dir]=cell; grid[i]=0; }
+                        }
+                    }
+                    if (Math.random() < 0.02) grid[i] = 0; // Dissipate
+                    if (cell === 11 && Math.random() < 0.001) grid[i] = 2; // Condense to water
+                }
+
+                // 5. PLANT (Grow)
+                else if (cell === 5) {
+                    if (r < 0.02) {
+                        // Grow into water
+                        let neighbors = [i-1, i+1, i-cols, i+cols];
+                        for(let n of neighbors) {
+                            if (n>=0 && n<grid.length && grid[n]===2) {
+                                grid[n] = 5; // Drink water, grow plant
+                                break;
+                            }
+                        }
+                    }
+                }
+                
+                // 10. ACID (Eat through stuff)
+                else if (cell === 10) {
+                     if (canFall && grid[below] === 0) {
+                         grid[below] = 10; grid[i] = 0;
+                     } else if (canFall && grid[below] !== 10 && grid[below] !== 13) {
+                         // Corrode
+                         if (Math.random() < 0.1) {
+                             grid[below] = 0; // Eat block
+                             grid[i] = 0; // Use up acid
+                             if (Math.random() < 0.3) grid[i] = 12; // Smoke
+                         }
+                     }
+                }
+
+                // 9. FUSE (Slow burn)
+                else if (cell === 9) {
+                    // Logic handled by Fire checking fuse
+                    // Gravity for fuse? Nah, sticky.
+                }
+            }
+        }
+    }
+
+    function explode(cx, cy) {
+        const rad = 15;
+        for(let y = -rad; y <= rad; y++) {
+            for(let x = -rad; x <= rad; x++) {
+                if (x*x + y*y < rad*rad) {
+                    let px = cx + x;
+                    let py = cy + y;
+                    if (px>=0 && px<cols && py>=0 && py<rows) {
+                        let i = py*cols + px;
+                        if (grid[i] !== 3) { // Don't break bedrock/stone too easily? Nah break it all.
+                            if (Math.random() < 0.8) grid[i] = 6; // Fire
+                            else if (Math.random() < 0.5) grid[i] = 12; // Smoke
+                            else grid[i] = 0; // Air
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- RENDER ---
+    function render() {
+        // Clear buffer
+        buf32.fill(COL_EMPTY); // Fill with BG color
+
+        for (let i = 0; i < grid.length; i++) {
+            let cell = grid[i];
+            if (cell === 0) continue;
+            
+            let col = 0;
+            // Add some noise based on index to make it look textured
+            let noise = (i % 3) * 10; 
+            
+            // Color Mapping
+            if (cell === 1) col = makeColor(230 - noise, 194 - noise, 41); // Sand
+            else if (cell === 2) col = makeColor(0, 200 + noise*2, 255); // Water
+            else if (cell === 3) col = makeColor(120 - noise, 120 - noise, 120 - noise); // Stone
+            else if (cell === 4) col = makeColor(139 - noise, 69 - noise, 19); // Wood
+            else if (cell === 5) col = makeColor(46, 204 - noise*3, 113); // Plant
+            else if (cell === 6) col = makeColor(255, 68 + Math.random()*100, 0); // Fire (flicker)
+            else if (cell === 7) col = makeColor(207 + noise, 51, 8); // Lava
+            else if (cell === 8) col = makeColor(200, 50, 50); // TNT
+            else if (cell === 9) col = makeColor(26, 92, 45); // Fuse
+            else if (cell === 10) col = makeColor(184, 233, 148); // Acid
+            else if (cell === 11) col = makeColor(200, 200, 255); // Steam
+            else if (cell === 12) col = makeColor(80, 80, 80); // Smoke
+
+            // Draw a SCALE x SCALE rect of pixels into the buffer
+            // Since we use SCALE, we need to map grid x,y to screen pixels
+            let gx = i % cols;
+            let gy = Math.floor(i / cols);
+            
+            let sx = gx * SCALE;
+            let sy = gy * SCALE;
+
+            for(let y=0; y<SCALE; y++) {
+                for(let x=0; x<SCALE; x++) {
+                    if (sx+x < canvas.width && sy+y < canvas.height) {
+                         buf32[(sy+y)*canvas.width + (sx+x)] = col;
+                    }
+                }
+            }
+        }
+        
+        ctx.putImageData(imgData, 0, 0);
+    }
+
+    // --- LOOP ---
+    let lastTime = 0;
+    function loop(time) {
+        let delta = time - lastTime;
+        lastTime = time;
+        if(delta > 0) fpsEl.innerText = "FPS: " + Math.round(1000/delta);
+
+        update();
+        render();
+        requestAnimationFrame(loop);
+    }
+
+    resize();
+    loop(0);
+
+</script>
+</body>
+</html>

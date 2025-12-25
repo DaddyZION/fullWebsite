@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEBULA FLOW</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #000;
+            touch-action: none; /* Prevent scrolling */
+            user-select: none;
+        }
+        canvas { display: block; }
+        
+        #ui {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(255, 255, 255, 0.6);
+            font-family: 'Courier New', Courier, monospace;
+            text-align: center;
+            pointer-events: none;
+            transition: opacity 1s;
+        }
+        
+        h1 {
+            font-size: 40px;
+            margin: 0 0 10px 0;
+            text-shadow: 0 0 10px white;
+            letter-spacing: 5px;
+        }
+        
+        p {
+            font-size: 16px;
+            margin: 5px 0;
+        }
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+
+<div id="ui">
+    <h1>NEBULA FLOW</h1>
+    <p>DRAG TO ATTRACT</p>
+    <p>HOLD TO REPEL</p>
+    <p>USE MULTIPLE FINGERS</p>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false }); // Optimize for no transparency on canvas itself
+    const ui = document.getElementById('ui');
+
+    let width, height;
+    let particles = [];
+    
+    // Configuration
+    const PARTICLE_COUNT = 3000; // Adjust for performance
+    const FRICTION = 0.96;
+    const COLOR_SPEED = 0.5;
+    
+    // Interaction State
+    // We track multiple pointers (mouse + touches)
+    let pointers = new Map(); // ID -> { x, y, isMoving, age }
+
+    class Particle {
+        constructor() {
+            this.init();
+        }
+
+        init() {
+            this.x = Math.random() * width;
+            this.y = Math.random() * height;
+            this.vx = (Math.random() - 0.5) * 2;
+            this.vy = (Math.random() - 0.5) * 2;
+            this.hue = Math.random() * 360;
+            this.size = Math.random() * 2 + 1;
+            this.life = Math.random() * 100;
+        }
+
+        update() {
+            // Apply Physics
+            this.x += this.vx;
+            this.y += this.vy;
+            
+            // Friction (Air resistance)
+            this.vx *= FRICTION;
+            this.vy *= FRICTION;
+            
+            // Base Drift (Perlin-ish noise simulation via trig)
+            // This gives them a "living" feeling when idle
+            const angle = Math.sin(this.y * 0.005 + Date.now() * 0.0001) * Math.cos(this.x * 0.005);
+            this.vx += Math.cos(angle) * 0.05;
+            this.vy += Math.sin(angle) * 0.05;
+
+            // Interaction
+            let activeForce = false;
+            
+            for (let p of pointers.values()) {
+                const dx = p.x - this.x;
+                const dy = p.y - this.y;
+                const distSq = dx*dx + dy*dy;
+                const dist = Math.sqrt(distSq);
+                
+                // Interaction Radius
+                if (dist < 300) {
+                    activeForce = true;
+                    // Force Logic:
+                    // If pointer is moving (dragging): ATTRACT (Gravity)
+                    // If pointer is static (holding): REPEL (Anti-Gravity)
+                    
+                    let force = 0;
+                    if (p.isMoving) {
+                        // Attract
+                        force = (2000 / (dist + 50)); 
+                    } else {
+                        // Repel (Explode)
+                        force = -(3000 / (dist + 50));
+                    }
+
+                    const angleToPointer = Math.atan2(dy, dx);
+                    this.vx += Math.cos(angleToPointer) * force * 0.02;
+                    this.vy += Math.sin(angleToPointer) * force * 0.02;
+                    
+                    // Heat up color when interacting
+                    this.hue += 2; 
+                }
+            }
+
+            // Screen Wrap
+            if (this.x < 0) this.x = width;
+            else if (this.x > width) this.x = 0;
+            if (this.y < 0) this.y = height;
+            else if (this.y > height) this.y = 0;
+
+            // Color Cycling
+            this.hue = (this.hue + COLOR_SPEED) % 360;
+            
+            // Velocity cap to prevent explosion glitches
+            const speed = Math.sqrt(this.vx*this.vx + this.vy*this.vy);
+            if (speed > 20) {
+                this.vx = (this.vx / speed) * 20;
+                this.vy = (this.vy / speed) * 20;
+            }
+        }
+
+        draw() {
+            // Speed affects brightness/size
+            const speed = Math.abs(this.vx) + Math.abs(this.vy);
+            const drawSize = Math.min(this.size + speed * 0.2, 8);
+            
+            ctx.fillStyle = `hsla(${this.hue}, 80%, 60%, ${Math.min(1, speed/3 + 0.3)})`;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, drawSize, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        particles = [];
+        for(let i=0; i<PARTICLE_COUNT; i++) particles.push(new Particle());
+    }
+    window.addEventListener('resize', resize);
+
+    // --- Interaction Handlers ---
+
+    function updatePointer(id, x, y, isMoving) {
+        if (!pointers.has(id)) {
+            pointers.set(id, { x, y, isMoving: true, lastMove: Date.now() });
+            ui.style.opacity = 0; // Hide UI on first touch
+        } else {
+            const p = pointers.get(id);
+            // Check if actually moved significantly
+            const dist = Math.hypot(x - p.x, y - p.y);
+            
+            p.x = x;
+            p.y = y;
+            
+            if (dist > 2) {
+                p.isMoving = true;
+                p.lastMove = Date.now();
+            } else {
+                // If hasn't moved in 100ms, consider it "Holding"
+                if (Date.now() - p.lastMove > 100) {
+                    p.isMoving = false;
+                }
+            }
+        }
+    }
+
+    function removePointer(id) {
+        pointers.delete(id);
+    }
+
+    // Mouse
+    window.addEventListener('mousedown', e => updatePointer('mouse', e.clientX, e.clientY, true));
+    window.addEventListener('mousemove', e => {
+        if(e.buttons > 0) updatePointer('mouse', e.clientX, e.clientY, true);
+    });
+    window.addEventListener('mouseup', e => removePointer('mouse'));
+
+    // Touch
+    window.addEventListener('touchstart', e => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
+            updatePointer(t.identifier, t.clientX, t.clientY, true);
+        }
+    }, {passive: false});
+
+    window.addEventListener('touchmove', e => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
+            updatePointer(t.identifier, t.clientX, t.clientY, true);
+        }
+    }, {passive: false});
+
+    window.addEventListener('touchend', e => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            removePointer(e.changedTouches[i].identifier);
+        }
+    });
+
+    // Main Loop
+    function loop() {
+        // Fade effect (Trails)
+        // Drawing a semi-transparent black rect over everything creates trails
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.15)'; // Trail length (lower alpha = longer trails)
+        ctx.fillRect(0, 0, width, height);
+
+        // Additive Blending (This makes them glow when overlapping)
+        ctx.globalCompositeOperation = 'lighter';
+
+        // Update Pointers State (Check for hold)
+        const now = Date.now();
+        for (let p of pointers.values()) {
+            if (now - p.lastMove > 100) p.isMoving = false;
+        }
+
+        for (let i = 0; i < particles.length; i++) {
+            particles[i].update();
+            particles[i].draw();
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    // Init
+    resize();
+    loop();
+
+</script>
+</body>
+</html>

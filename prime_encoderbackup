@@ -1,0 +1,150 @@
+"""
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                    PRIME HARMONIC ENCODER — Optimal Edition                  ║
+║                                                                              ║
+║  Encodes messages into prime-frequency wave superpositions.                  ║
+║  Uses Matched Filter Detection (Neyman-Pearson optimal) for decoding.        ║
+║  Reed-Solomon ECC for error correction.                                      ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+"""
+import numpy as np
+from reedsolo import RSCodec
+
+
+def get_primes(n: int) -> list:
+    """Sieve of Eratosthenes — get first n primes"""
+    limit = max(15, int(n * (np.log(n) + np.log(np.log(n)) + 2))) if n >= 6 else 15
+    sieve = np.ones(limit + 1, dtype=bool)
+    sieve[:2] = False
+    for i in range(2, int(limit**0.5) + 1):
+        if sieve[i]:
+            sieve[i*i::i] = False
+    primes = list(np.where(sieve)[0])
+    while len(primes) < n:
+        limit *= 2
+        return get_primes(n)
+    return primes[:n]
+
+
+def encode(message: str, ecc_symbols: int = 24, cycles: int = 200) -> tuple:
+    """
+    Encode a message into a prime-frequency superposition.
+    
+    Args:
+        message: The string to encode
+        ecc_symbols: Reed-Solomon parity symbols (can correct ecc_symbols//2 errors)
+        cycles: Number of wave cycles (higher = better accuracy)
+    
+    Returns:
+        t: Time array
+        signal: The superposition wave
+        primes: List of carrier prime frequencies
+        payload: Original byte payload (for verification)
+    """
+    # Add error correction
+    rs = RSCodec(ecc_symbols)
+    payload = list(rs.encode(message.encode()))
+    
+    # Get prime carrier frequencies
+    primes = get_primes(len(payload))
+    
+    # Create time domain
+    t_max = 2 * np.pi * cycles
+    n_samples = max(primes) * 64 * cycles
+    n_samples = min(n_samples, 10_000_000)
+    t = np.linspace(0, t_max, n_samples, endpoint=False)
+    
+    # Build superposition: amplitude = ASCII value
+    signal = np.zeros(n_samples)
+    for amplitude, prime in zip(payload, primes):
+        signal += amplitude * np.cos(prime * t)
+    
+    return t, signal, primes, payload
+
+
+def decode(t: np.ndarray, signal: np.ndarray, primes: list, ecc_symbols: int = 24) -> str:
+    """
+    Decode a prime-frequency superposition using Matched Filter Detection.
+    
+    This is the Neyman-Pearson optimal detector — maximum SNR for known signals in noise.
+    
+    Args:
+        t: Time array
+        signal: The (possibly noisy) superposition wave
+        primes: List of carrier prime frequencies
+        ecc_symbols: Reed-Solomon parity symbols used in encoding
+    
+    Returns:
+        The decoded message string
+    """
+    N = len(signal)
+    
+    # Matched filter detection (I/Q demodulation)
+    recovered = []
+    for prime in primes:
+        cos_ref = np.cos(prime * t)
+        sin_ref = np.sin(prime * t)
+        
+        # Correlate with reference signals
+        I = np.dot(signal, cos_ref)  # In-phase
+        Q = np.dot(signal, sin_ref)  # Quadrature
+        
+        # Amplitude = sqrt(I² + Q²), normalized
+        amplitude = 2 * np.sqrt(I**2 + Q**2) / N
+        recovered.append(int(round(amplitude)))
+    
+    # Clamp to valid byte range
+    recovered = [max(0, min(255, r)) for r in recovered]
+    
+    # Reed-Solomon error correction
+    rs = RSCodec(ecc_symbols)
+    try:
+        repaired = rs.decode(bytes(recovered))[0]
+        return repaired.decode('utf-8')
+    except:
+        # Fallback if too corrupted
+        n_data = len(recovered) - ecc_symbols
+        return "".join(chr(b) if 32 <= b <= 126 else "?" for b in recovered[:n_data])
+
+
+def add_noise(signal: np.ndarray, snr_db: float) -> np.ndarray:
+    """Add Gaussian noise to achieve target SNR in dB"""
+    signal_power = np.var(signal)
+    noise_power = signal_power / (10 ** (snr_db / 10))
+    noise = np.random.normal(0, np.sqrt(noise_power), len(signal))
+    return signal + noise
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# DEMO
+# ═══════════════════════════════════════════════════════════════════════════════
+
+if __name__ == "__main__":
+    print("═" * 60)
+    print("  PRIME HARMONIC ENCODER — Matched Filter Optimal")
+    print("═" * 60)
+    
+    # Message to encode
+    message = "THE CODE OF REALITY IS PERSISTENT. TRUTH ENDURES.THE CODE OF REALITY IS PERSISTENT. TRUTH ENDURES.THE CODE OF REALITY IS PERSISTENT. TRUTH ENDURES.THE CODE OF REALITY IS PERSISTENT. TRUTH ENDURES."
+    print(f"\n📤 Original: {message}")
+    
+    # Encode
+    t, signal, primes, payload = encode(message, ecc_symbols=20, cycles=200)
+    print(f"   Encoded into {len(primes)} prime frequencies")
+    print(f"   Signal: {len(signal):,} samples")
+    
+    # Add heavy noise (6 dB SNR is quite noisy)
+    noisy_signal = add_noise(signal, snr_db=6.0)
+    print(f"\n🌊 Added noise: SNR = 6.0 dB")
+    
+    # Decode
+    recovered = decode(t, noisy_signal, primes, ecc_symbols=20)
+    print(f"\n📥 Recovered: {recovered}")
+    
+    # Verify
+    if recovered == message:
+        print("\n✅ PERFECT RECOVERY")
+    else:
+        print("\n⚠️  Some differences detected")
+    
+    print("═" * 60)

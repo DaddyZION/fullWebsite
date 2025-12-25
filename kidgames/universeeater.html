@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>COSMIC BLOB EATER</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #080010;
+            font-family: 'Arial Black', sans-serif;
+            cursor: crosshair;
+            touch-action: none;
+        }
+        canvas { display: block; }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #mass-counter {
+            font-size: 40px;
+            color: white;
+            /* Neon text outline */
+            text-shadow: 
+                -2px -2px 0 #ff00de,  
+                 2px -2px 0 #ff00de,
+                -2px  2px 0 #ff00de,
+                 2px  2px 0 #ff00de,
+                 0 0 20px #ff00de;
+        }
+        #hint {
+            position: absolute;
+            bottom: 50px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255,255,255,0.6);
+            font-size: 20px;
+            pointer-events: none;
+        }
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+
+<div id="ui">
+    <div id="mass-counter">SIZE: <span id="mass">100</span></div>
+</div>
+<div id="hint">Move mouse to guide your Blob. Eat smaller things to grow!</div>
+<canvas id="game"></canvas>
+
+<script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const massEl = document.getElementById('mass');
+
+    let width, height;
+    let frame = 0;
+    
+    // GameWorld State
+    let worldX = 0;
+    let worldY = 0;
+    const WORLD_SIZE = 5000; // Virtual world size
+
+    let foods = [];
+    let enemies = [];
+    let particles = [];
+    let stars = [];
+
+    // The Player Blob
+    const player = {
+        r: 30, // Radius
+        targetR: 30,
+        colorHue: 0,
+        vx: 0,
+        vy: 0,
+        speed: 5
+    };
+
+    // Mouse/Touch Input
+    let pointer = { x: 0, y: 0 };
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        pointer.x = width / 2;
+        pointer.y = height / 2;
+        initStars();
+    }
+    window.addEventListener('resize', resize);
+
+    // Handle Input
+    function updatePointer(e) {
+        pointer.x = e.clientX || e.touches[0].clientX;
+        pointer.y = e.clientY || e.touches[0].clientY;
+    }
+    window.addEventListener('mousemove', updatePointer);
+    window.addEventListener('touchmove', (e) => { e.preventDefault(); updatePointer(e); }, {passive: false});
+
+    // --- Game Objects ---
+    function initStars() {
+        stars = [];
+        for(let i=0; i<200; i++) {
+            stars.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                size: Math.random() * 2,
+                speed: Math.random() * 0.5 + 0.1
+            });
+        }
+    }
+
+    class Food {
+        constructor() {
+            // Place somewhere in the large virtual world relative to player
+            this.wx = worldX + (Math.random() - 0.5) * width * 2;
+            this.wy = worldY + (Math.random() - 0.5) * height * 2;
+            this.r = Math.random() * 10 + 5;
+            this.color = `hsl(${Math.random()*360}, 100%, 60%)`;
+        }
+        draw(px, py) {
+            // Calculate screen position based on world position
+            let screenX = this.wx - worldX + width/2;
+            let screenY = this.wy - worldY + height/2;
+            
+            // Don't draw if offscreen
+            if(screenX < -50 || screenX > width+50 || screenY < -50 || screenY > height+50) return;
+
+            ctx.beginPath();
+            ctx.arc(screenX, screenY, this.r, 0, Math.PI*2);
+            ctx.fillStyle = this.color;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = this.color;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    class Enemy {
+        constructor() {
+            // Spawn far away
+            let angle = Math.random() * Math.PI * 2;
+            let dist = Math.max(width, height) * 1.5;
+            this.wx = worldX + Math.cos(angle) * dist;
+            this.wy = worldY + Math.sin(angle) * dist;
+            
+            // Make them slightly bigger than player initially
+            this.r = player.r * (Math.random() * 0.5 + 1.2);
+            this.vx = (Math.random() - 0.5) * 2;
+            this.vy = (Math.random() - 0.5) * 2;
+        }
+        update() {
+            this.wx += this.vx;
+            this.wy += this.vy;
+        }
+        draw() {
+            let screenX = this.wx - worldX + width/2;
+            let screenY = this.wy - worldY + height/2;
+            
+            // Don't draw if far offscreen
+            if(screenX < -200 || screenX > width+200 || screenY < -200 || screenY > height+200) return;
+
+            ctx.beginPath();
+            // Spiky dangerous look
+            for(let i=0; i<10; i++) {
+                let angle = (i / 5) * Math.PI;
+                let r = this.r + (i%2===0 ? 10 : 0);
+                ctx.lineTo(screenX + Math.cos(angle)*r, screenY + Math.sin(angle)*r);
+            }
+            ctx.fillStyle = player.r > this.r ? '#00ff00' : '#ff0000'; // Green if edible, red if scary
+            ctx.fill();
+            
+            // Glow based on threat
+            ctx.shadowBlur = 30;
+            ctx.shadowColor = ctx.fillStyle;
+            ctx.beginPath();
+            ctx.arc(screenX, screenY, this.r * 0.8, 0, Math.PI*2);
+            ctx.fillStyle = 'rgba(0,0,0,0.5)'; // dark center
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    function createExplosion(x, y, color, size) {
+        for(let i=0; i<size; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random()-0.5)*10, vy: (Math.random()-0.5)*10,
+                life: 1, color
+            });
+        }
+    }
+
+    // --- Main Loop ---
+    function animate() {
+        frame++;
+        ctx.clearRect(0, 0, width, height);
+
+        // 1. Calculate Player Movement Velocity
+        let dx = pointer.x - width/2;
+        let dy = pointer.y - height/2;
+        let dist = Math.sqrt(dx*dx + dy*dy);
+        // Normalize and apply speed. Slower when bigger.
+        let speedMod = player.speed / (1 + player.r/500);
+        player.vx = (dx / dist) * speedMod || 0;
+        player.vy = (dy / dist) * speedMod || 0;
+
+        // Move the WORLD opposite to player velocity
+        worldX += player.vx;
+        worldY += player.vy;
+
+        // 2. Draw Background Stars (Parallax)
+        ctx.fillStyle = 'white';
+        stars.forEach(star => {
+            // Move stars opposite to world movement for depth
+            let sx = (star.x - worldX * star.speed) % width;
+            let sy = (star.y - worldY * star.speed) % height;
+            if(sx < 0) sx += width;
+            if(sy < 0) sy += height;
+            ctx.beginPath();
+            ctx.arc(sx, sy, star.size, 0, Math.PI*2);
+            ctx.fill();
+        });
+
+        // 3. Manage Food
+        if(foods.length < 50) foods.push(new Food());
+        for(let i = foods.length-1; i>=0; i--) {
+            let f = foods[i];
+            // Collision check in World Coordinates
+            let dist = Math.hypot(f.wx - worldX, f.wy - worldY);
+            if(dist < player.r + f.r) {
+                // EAT!
+                player.targetR += f.r * 0.1; // Grow slightly
+                createExplosion(width/2, height/2, f.color, 5);
+                foods.splice(i, 1);
+            } else if (dist > Math.max(width,height)*1.5) {
+                foods.splice(i, 1); // Remove far away food
+            } else {
+                f.draw();
+            }
+        }
+
+        // 4. Manage Enemies
+        if(frame % 200 === 0 && enemies.length < 5) enemies.push(new Enemy());
+        for(let i = enemies.length-1; i>=0; i--) {
+            let e = enemies[i];
+            e.update();
+            let dist = Math.hypot(e.wx - worldX, e.wy - worldY);
+            
+            if(dist < player.r + e.r) {
+                if(player.r > e.r * 1.1) {
+                    // EAT ENEMY! (Must be 10% bigger)
+                    player.targetR += e.r * 0.3; // Big growth
+                    createExplosion(width/2, height/2, '#00ff00', 30);
+                    enemies.splice(i, 1);
+                } else {
+                    // GET HURT! Bounce and shrink.
+                    let bounceAngle = Math.atan2(worldY - e.wy, worldX - e.wx);
+                    worldX += Math.cos(bounceAngle) * 30; // Push world away
+                    worldY += Math.sin(bounceAngle) * 30;
+                    player.targetR = Math.max(30, player.targetR * 0.8); // Shrink 20%
+                    createExplosion(width/2, height/2, 'red', 20);
+                    // Push enemy away too
+                    e.vx -= Math.cos(bounceAngle)*5;
+                    e.vy -= Math.sin(bounceAngle)*5;
+                }
+            } else if (dist > Math.max(width,height)*2) {
+                 enemies.splice(i, 1);
+            } else {
+                e.draw();
+            }
+        }
+
+        // 5. Draw Particles
+        particles.forEach((p,i) => {
+            p.x+=p.vx; p.y+=p.vy; p.life-=0.05;
+            ctx.globalAlpha = p.life; ctx.fillStyle=p.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI*2); ctx.fill();
+            if(p.life<=0) particles.splice(i,1);
+        });
+        ctx.globalAlpha = 1;
+
+        // 6. Draw Player Blob (Center Screen)
+        // Smooth growth
+        player.r += (player.targetR - player.r) * 0.1;
+        player.colorHue = (player.colorHue + 1) % 360;
+        massEl.innerText = Math.floor(player.r * 10);
+
+        ctx.save();
+        ctx.translate(width/2, height/2);
+        
+        // Wobbly effect
+        ctx.beginPath();
+        for(let i=0; i<=Math.PI*2; i+=0.1) {
+            // Radius varies based on angle and time
+            let rMod = Math.sin(i*5 + frame/10) * (player.r*0.05);
+            let r = player.r + rMod;
+            ctx.lineTo(Math.cos(i)*r, Math.sin(i)*r);
+        }
+        ctx.closePath();
+        
+        // Cosmic Gradient
+        let grad = ctx.createRadialGradient(0,0,0,0,0,player.r);
+        grad.addColorStop(0, `hsl(${player.colorHue}, 100%, 80%)`);
+        grad.addColorStop(1, `hsl(${(player.colorHue+60)%360}, 100%, 50%)`);
+        ctx.fillStyle = grad;
+        
+        // Outer Glow
+        ctx.shadowBlur = 50;
+        ctx.shadowColor = `hsl(${player.colorHue}, 100%, 50%)`;
+        ctx.fill();
+        
+        // Eyes (Cute factor)
+        let eyeOffset = player.r/3;
+        let eyeSize = player.r/8;
+        ctx.fillStyle = 'white';
+        ctx.shadowBlur = 0;
+        ctx.beginPath(); ctx.arc(-eyeOffset, -eyeOffset/2, eyeSize, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(eyeOffset, -eyeOffset/2, eyeSize, 0, Math.PI*2); ctx.fill();
+        // Pupils look at mouse direction
+        let pupX = (player.vx/player.speed) * eyeSize/2;
+        let pupY = (player.vy/player.speed) * eyeSize/2;
+        ctx.fillStyle = 'black';
+        ctx.beginPath(); ctx.arc(-eyeOffset+pupX, -eyeOffset/2+pupY, eyeSize/2, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(eyeOffset+pupX, -eyeOffset/2+pupY, eyeSize/2, 0, Math.PI*2); ctx.fill();
+
+        ctx.restore();
+
+        requestAnimationFrame(animate);
+    }
+
+    resize();
+    animate();
+
+</script>
+</body>
+</html>

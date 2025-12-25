@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Omni-Mind: Prime Scalar Learning Lab</title>
+    <style>
+        body { background: #0a0a0a; color: #00ffea; font-family: 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; }
+        canvas { border: 2px solid #00ffea; box-shadow: 0 0 20px #00ffea33; background: #000; cursor: crosshair; }
+        .dashboard { width: 800px; padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .stat-box { border: 1px solid #00ffea; padding: 10px; background: #001a1a; }
+        h1 { text-shadow: 0 0 10px #00ffea; }
+        .log { height: 100px; overflow-y: scroll; font-size: 12px; color: #aaa; }
+    </style>
+</head>
+<body>
+    <h1>PRIME SCALAR AI LAB</h1>
+    <canvas id="mindCanvas" width="800" height="400"></canvas>
+    
+    <div class="dashboard">
+        <div class="stat-box">
+            <h3>AI COGNITION</h3>
+            <div>Active Primes: <span id="primeCount">0</span></div>
+            <div>Field Entropy: <span id="entropy">0.000</span></div>
+            <div>Learned Concept: <span id="latestConcept">None</span></div>
+        </div>
+        <div class="stat-box">
+            <h3>RECALL LOG</h3>
+            <div class="log" id="log">System Initialized... Waiting for input...</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mindCanvas');
+        const ctx = canvas.getContext('2d');
+        const log = document.getElementById('log');
+        
+        let scalarField = new Float32Array(800).fill(0);
+        let memoryBank = []; // {label, prime, value}
+        let lastPrime = 1;
+
+        // --- PILLAR 1: EXPLORER (Prime Discovery) ---
+        function isPrime(n) {
+            for(let i = 2, s = Math.sqrt(n); i <= s; i++)
+                if(n % i === 0) return false; 
+            return n > 1;
+        }
+
+        function getNextPrime() {
+            let p = lastPrime + 1;
+            while(!isPrime(p)) p++;
+            lastPrime = p;
+            return p;
+        }
+
+        // --- PILLAR 2: LEARNING (The Game Mechanic) ---
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // The AI "learns" the X-coordinate as a frequency ripple
+            const prime = getNextPrime();
+            const magnitude = (400 - y) / 10; // Height of the spike
+            
+            memoryBank.push({label: `Pos_${Math.round(x)}`, prime: prime, x: x, mag: magnitude});
+            
+            // Inject into Scalar Field
+            for(let i = 0; i < 800; i++) {
+                scalarField[i] += magnitude * Math.sin(prime * (i / 800) * Math.PI * 2);
+            }
+
+            document.getElementById('primeCount').innerText = memoryBank.length;
+            document.getElementById('latestConcept').innerText = `X:${Math.round(x)}`;
+            
+            if(memoryBank.length % 10 === 0) {
+                const entry = document.createElement('div');
+                entry.innerText = `[RECALL] Resonance detected at ${prime}Hz...`;
+                log.prepend(entry);
+            }
+        });
+
+        // --- PILLAR 3: VISUALIZER (The Symmetry Snap) ---
+        function draw() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.fillRect(0, 0, 800, 400);
+
+            // Draw the Scalar Field
+            ctx.beginPath();
+            ctx.strokeStyle = '#00ffea';
+            ctx.lineWidth = 2;
+            for(let i = 0; i < 800; i++) {
+                const y = 200 + scalarField[i];
+                if(i === 0) ctx.moveTo(i, y);
+                else ctx.lineTo(i, y);
+            }
+            ctx.stroke();
+
+            // Pillar 4: DREAMER (Autonomous Decay)
+            // The field slowly "forgets" noise, keeping only the strongest ripples
+            for(let i = 0; i < 800; i++) {
+                scalarField[i] *= 0.98; 
+            }
+
+            requestAnimationFrame(draw);
+        }
+
+        draw();
+    </script>
+</body>
+</html>

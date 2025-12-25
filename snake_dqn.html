@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Advanced Snake AI - Deep Q-Network with Trap Detection</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .site-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; }
+        
+        :root {
+            --bg: #0f111a;
+            --panel: #1a1d29;
+            --accent: #00ff88;
+            --accent-dim: rgba(0, 255, 136, 0.1);
+            --danger: #ff4455;
+            --success: #00ff88;
+            --warn: #f59e0b;
+            --purple: #8b5cf6;
+            --cyan: #00d4ff;
+            --text: #e0e6ed;
+            --text-dim: #94a3b8;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 360px;
+            background: var(--panel);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 4px 0 20px rgba(0,0,0,0.3);
+            overflow-y: auto;
+            z-index: 10;
+            margin-top: 50px;
+        }
+
+        .main-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        h1 { margin: 0; font-size: 1.3rem; letter-spacing: 1px; color: var(--accent); }
+        h3 { margin: 0 0 8px 0; font-size: 0.75rem; text-transform: uppercase; color: var(--text-dim); border-bottom: 1px solid #333; padding-bottom: 5px; letter-spacing: 1px; }
+
+        .subtitle { font-size: 0.7rem; color: var(--purple); margin-top: 2px; }
+
+        .control-group { margin-bottom: 5px; }
+        .control-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 5px; }
+        
+        input[type=range] { width: 100%; cursor: pointer; accent-color: var(--accent); }
+        
+        button {
+            background: #2b3040;
+            border: 1px solid #3f465a;
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.8rem;
+        }
+        button:hover { background: #3f465a; border-color: var(--text-dim); }
+        button.primary { background: var(--accent); color: #000; border: none; }
+        button.primary:hover { background: #33ffaa; }
+        button.danger { color: var(--danger); border-color: #552222; }
+        button.danger:hover { background: var(--danger); color: #fff; }
+        button.active { background: var(--success); color: #000; border: none; }
+
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-full { width: 100%; margin-top: 5px; }
+
+        .toggle-box {
+            background: #151822;
+            border: 1px solid #2a2f3a;
+            padding: 10px 12px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .toggle-box.cyan { background: #0f1520; border-color: #1a3040; }
+        .toggle-box.green { background: #0f1a15; border-color: #1a3d2e; }
+        .toggle-box.purple { background: #150f20; border-color: #2d1a40; }
+        .toggle-box.orange { background: #1a1510; border-color: #3a2d1a; }
+
+        .toggle-label {
+            display: flex;
+            flex-direction: column;
+        }
+        .toggle-label span:first-child { font-weight: bold; font-size: 0.8rem; }
+        .toggle-label span:last-child { font-size: 0.65rem; color: #556; margin-top: 2px; }
+
+        .toggle-switch {
+            position: relative; display: inline-block; width: 40px; height: 20px; flex-shrink: 0;
+        }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #3f465a; transition: .4s; border-radius: 20px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px;
+            background-color: white; transition: .4s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--success); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        .canvas-container { position: relative; }
+        #gameCanvas {
+            background: #000;
+            border-radius: 8px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+        #overlayCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            background: transparent;
+        }
+
+        .hud-overlay {
+            position: absolute; top: 70px;
+            background: rgba(15, 17, 26, 0.9);
+            padding: 10px 20px; border-radius: 20px; border: 1px solid #333;
+            display: flex; gap: 20px; backdrop-filter: blur(4px);
+        }
+        .hud-item { display: flex; flex-direction: column; align-items: center; }
+        .hud-label { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; }
+        .hud-val { font-family: 'Courier New', monospace; font-weight: bold; font-size: 1rem; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .stat-box {
+            background: #0a0c12;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            border: 1px solid #222;
+        }
+        .stat-box .value {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--accent);
+            font-family: 'Courier New', monospace;
+        }
+        .stat-box .label {
+            font-size: 0.6rem;
+            color: #666;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+        .stat-box.success .value { color: var(--success); }
+        .stat-box.warn .value { color: var(--warn); }
+        .stat-box.danger .value { color: var(--danger); }
+        .stat-box.cyan .value { color: var(--cyan); }
+        .stat-box.purple .value { color: var(--purple); }
+
+        .info-box {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 12px;
+            font-size: 0.72rem;
+            line-height: 1.5;
+        }
+        .info-box h4 {
+            margin: 0 0 8px 0;
+            color: var(--purple);
+            font-size: 0.8rem;
+        }
+        .info-box ul {
+            margin: 0;
+            padding-left: 16px;
+        }
+        .info-box li { margin-bottom: 4px; }
+        .info-box .highlight { color: var(--accent); font-weight: bold; }
+        .info-box .warn { color: var(--warn); }
+
+        .state-display {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.65rem;
+        }
+        .state-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 2px 0;
+            border-bottom: 1px solid #1a1a1a;
+        }
+        .state-row:last-child { border-bottom: none; }
+        .state-name { color: var(--text-dim); }
+        .state-val { color: var(--cyan); }
+        .state-val.danger { color: var(--danger); }
+        .state-val.safe { color: var(--success); }
+        .state-val.warn { color: var(--warn); }
+
+        .record-display {
+            background: linear-gradient(135deg, rgba(255, 215, 0, 0.1), rgba(255, 165, 0, 0.1));
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        .record-display .trophy { font-size: 1.5rem; }
+        .record-display .score {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: gold;
+            font-family: 'Courier New', monospace;
+        }
+        .record-display .label {
+            font-size: 0.65rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+        }
+
+        .chart-container {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+
+        .notification {
+            position: fixed;
+            bottom: -60px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--panel);
+            padding: 12px 24px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            transition: bottom 0.3s;
+            z-index: 1000;
+        }
+        .notification.show { bottom: 30px; }
+        .notification.success { border-color: var(--success); color: var(--success); }
+        .notification.danger { border-color: var(--danger); color: var(--danger); }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            padding: 5px 0;
+        }
+        .section-header:hover { opacity: 0.8; }
+        .collapse-icon { transition: transform 0.3s; }
+        .section-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+        .section-content {
+            max-height: 500px;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .section-content.collapsed { max-height: 0; }
+
+        .feature-badge {
+            display: inline-block;
+            background: rgba(139, 92, 246, 0.3);
+            color: var(--purple);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.6rem;
+            margin-right: 4px;
+            margin-bottom: 4px;
+        }
+    </style>
+</head>
+<body>
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <div class="nav-links">
+            <a href="pong.html">Pong AI</a>
+            <a href="flappy_ai.html">Flappy AI</a>
+            <a href="RL%20vis.html">Q-Learning</a>
+            <a href="snake_rl.html">Snake AI</a>
+            <a href="snake_dqn.html" class="active">DQN Snake</a>
+            <a href="cartpole_rl.html">Cart Pole</a>
+        </div>
+    </nav>
+
+    <div class="sidebar">
+        <div>
+            <h1>🧠 DQN SNAKE AI</h1>
+            <div class="subtitle">Deep Q-Network + Flood Fill Trap Detection</div>
+        </div>
+
+        <div class="record-display">
+            <div class="trophy">🏆</div>
+            <div class="score" id="highScore">0</div>
+            <div class="label">High Score</div>
+        </div>
+
+        <div class="control-group">
+            <h3>📐 Board Size</h3>
+            <div class="control-row">
+                <span>Grid Size</span> <span id="valGridSize" class="state-val">10x10</span>
+            </div>
+            <input type="range" min="6" max="20" value="10" id="gridSizeSlider" oninput="updateGridSizePreview(this.value)">
+            <button class="btn-full" onclick="applyGridSize()">Apply Size (Resets AI)</button>
+        </div>
+
+        <div class="control-group">
+            <h3>🎮 Controls</h3>
+            <div class="btn-grid">
+                <button id="btnPause" class="primary" onclick="togglePause()">⏸️ PAUSE</button>
+                <button id="btnWarp" onclick="toggleWarp()">⚡ WARP</button>
+            </div>
+            <div class="control-row" style="margin-top:8px;">
+                <span>Warp Multiplier</span> <span id="valWarp" class="state-val">100x</span>
+            </div>
+            <input type="range" min="10" max="500" value="100" oninput="warpMultiplier = +this.value; document.getElementById('valWarp').innerText = this.value + 'x';">
+            <button class="btn-full danger" onclick="resetBrain()">☢️ RESET AI</button>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🧠 Learning Parameters</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 300px;">
+                <div class="control-row" style="margin-top:10px;">
+                    <span>Exploration (ε)</span> <span id="valEps" class="state-val">100%</span>
+                </div>
+                <input type="range" min="0" max="100" value="100" id="epsSlider" oninput="updateParam('epsilon', this.value)">
+                
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Learning Rate (α)</span> <span id="valAlpha" class="state-val">0.20</span>
+                </div>
+                <input type="range" min="5" max="50" value="20" oninput="updateParam('alpha', this.value)">
+
+                <div class="toggle-box green" style="margin-top:10px;">
+                    <div class="toggle-label">
+                        <span style="color:var(--success)">📉 AUTO ε-DECAY</span>
+                        <span>Reduce exploration over time</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="autoDecayToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">👁️ Visualization</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 250px;">
+                <div class="toggle-box cyan" style="margin-top:10px;">
+                    <div class="toggle-label">
+                        <span style="color:var(--cyan)">🔍 SHOW VISION</span>
+                        <span>Display danger detection rays</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showVision" checked onchange="showVisionToggle = this.checked">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="toggle-box purple">
+                    <div class="toggle-label">
+                        <span style="color:var(--purple)">🌊 FLOOD FILL</span>
+                        <span>Show reachable area analysis</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showFlood" onchange="showFloodToggle = this.checked">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="toggle-box orange">
+                    <div class="toggle-label">
+                        <span style="color:var(--warn)">🎯 SHOW PATH</span>
+                        <span>Display planned trajectory</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showPath" checked onchange="showPathToggle = this.checked">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>🔬 Current State (16 features)</h3>
+            <div class="state-display" id="stateDisplay">
+                <div class="state-row"><span class="state-name">Danger Ahead</span><span class="state-val" id="sDanger">-</span></div>
+                <div class="state-row"><span class="state-name">Danger Left</span><span class="state-val" id="sDangerL">-</span></div>
+                <div class="state-row"><span class="state-name">Danger Right</span><span class="state-val" id="sDangerR">-</span></div>
+                <div class="state-row"><span class="state-name">Space Ahead</span><span class="state-val" id="sSpaceA">-</span></div>
+                <div class="state-row"><span class="state-name">Space Left</span><span class="state-val" id="sSpaceL">-</span></div>
+                <div class="state-row"><span class="state-name">Space Right</span><span class="state-val" id="sSpaceR">-</span></div>
+                <div class="state-row"><span class="state-name">Food Direction</span><span class="state-val" id="sFood">-</span></div>
+                <div class="state-row"><span class="state-name">Tail Reachable</span><span class="state-val" id="sTail">-</span></div>
+            </div>
+        </div>
+
+        <div style="margin-top:auto;">
+            <h3>Session Stats</h3>
+            <div class="stats-grid">
+                <div class="stat-box cyan">
+                    <div class="value" id="statGames">0</div>
+                    <div class="label">Games</div>
+                </div>
+                <div class="stat-box success">
+                    <div class="value" id="statAvgScore">0</div>
+                    <div class="label">Avg Score</div>
+                </div>
+                <div class="stat-box warn">
+                    <div class="value" id="statBest50">0</div>
+                    <div class="label">Best (50 games)</div>
+                </div>
+                <div class="stat-box purple">
+                    <div class="value" id="statTrapped">0</div>
+                    <div class="label">Self-Traps</div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="chartCanvas" width="320" height="60"></canvas>
+            </div>
+            <div style="font-size:0.6rem; color:#555; text-align:center; margin-top:4px;">Score History (last 100 games)</div>
+
+            <div class="info-box" style="margin-top:10px;">
+                <h4>🧠 How This AI Learns</h4>
+                <div style="margin-bottom:8px;">
+                    <span class="feature-badge">Flood Fill</span>
+                    <span class="feature-badge">16 State Features</span>
+                    <span class="feature-badge">Trap Detection</span>
+                    <span class="feature-badge">Tail Chase</span>
+                </div>
+                <ul>
+                    <li><span class="highlight">Flood fill</span> counts reachable cells for each direction</li>
+                    <li><span class="highlight">Trap penalty</span> for moves that reduce escape space</li>
+                    <li><span class="warn">Tail chasing</span> as fallback when no safe path to food</li>
+                    <li>Learns to <span class="highlight">avoid self-trapping</span> over time!</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="400" height="400"></canvas>
+            <canvas id="overlayCanvas" width="400" height="400"></canvas>
+        </div>
+        
+        <div class="hud-overlay">
+            <div class="hud-item">
+                <div class="hud-label">Game</div>
+                <div class="hud-val" id="hudGame">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Score</div>
+                <div class="hud-val" id="hudScore" style="color: var(--success)">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Length</div>
+                <div class="hud-val" id="hudLength">3</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">ε</div>
+                <div class="hud-val" id="hudEps">100%</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Space</div>
+                <div class="hud-val" id="hudSpace" style="color: var(--cyan)">-</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="notification" id="notification"></div>
+
+    <script>
+/* ===== ADVANCED SNAKE AI ===== */
+/* Uses extended state with flood-fill trap detection */
+
+// Grid settings - dynamic
+let GRID_SIZE = 10;
+let TILE_SIZE = 40;
+let COLS = GRID_SIZE;
+let ROWS = GRID_SIZE;
+
+// Canvas
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const overlayCanvas = document.getElementById('overlayCanvas');
+const overlayCtx = overlayCanvas.getContext('2d');
+const chartCanvas = document.getElementById('chartCanvas');
+const chartCtx = chartCanvas.getContext('2d');
+
+// Directions: 0=UP, 1=RIGHT, 2=DOWN, 3=LEFT
+const DIRECTIONS = [
+    { x: 0, y: -1, name: 'UP' },
+    { x: 1, y: 0, name: 'RIGHT' },
+    { x: 0, y: 1, name: 'DOWN' },
+    { x: -1, y: 0, name: 'LEFT' }
+];
+
+// Game state
+let snake = [];
+let food = { x: 0, y: 0 };
+let direction = 1;
+let score = 0;
+let steps = 0;
+let gameCount = 0;
+let highScore = 0;
+let scoreHistory = [];
+let trappedCount = 0;
+let stepsWithoutFood = 0;
+
+// Learning parameters
+let params = {
+    epsilon: 1.0,
+    alpha: 0.2,      // Much higher learning rate for faster learning
+    gamma: 0.9       // Discount factor
+};
+
+// Q-Table with extended state
+let qTable = {};
+
+// Negative Experience Memory - explicitly learns what NOT to do
+let negativeMemory = [];
+let maxNegativeMemory = 200;
+
+// Visualization
+let showVisionToggle = true;
+let showFloodToggle = false;
+let showPathToggle = true;
+let floodMap = [];
+let lastFloodCounts = [0, 0, 0];
+
+// Controls
+let isPaused = false;
+let isWarp = false;
+let warpMultiplier = 100;
+let speed = 15;
+let lastTime = 0;
+let animationId;
+
+/* ===== INITIALIZATION ===== */
+function init() {
+    updateCanvasSize();
+    resetGame();
+    loop();
+}
+
+function updateCanvasSize() {
+    TILE_SIZE = Math.floor(400 / GRID_SIZE);
+    const size = TILE_SIZE * GRID_SIZE;
+    canvas.width = size;
+    canvas.height = size;
+    overlayCanvas.width = size;
+    overlayCanvas.height = size;
+}
+
+function resetGame() {
+    const startX = Math.floor(COLS / 2);
+    const startY = Math.floor(ROWS / 2);
+    snake = [
+        { x: startX, y: startY },
+        { x: startX - 1, y: startY },
+        { x: startX - 2, y: startY }
+    ];
+    direction = 1;
+    score = 0;
+    steps = 0;
+    stepsWithoutFood = 0;
+    cachedState = null;  // Clear state cache
+    cacheStep = -1;
+    spawnFood();
+    updateHUD();
+}
+
+function spawnFood() {
+    let valid = false;
+    let attempts = 0;
+    while (!valid && attempts < 1000) {
+        food.x = Math.floor(Math.random() * COLS);
+        food.y = Math.floor(Math.random() * ROWS);
+        valid = !snake.some(s => s.x === food.x && s.y === food.y);
+        attempts++;
+    }
+}
+
+function resetBrain() {
+    qTable = {};
+    negativeMemory = []; // Clear negative experience memory
+    scoreHistory = [];
+    gameCount = 0;
+    highScore = 0;
+    trappedCount = 0;
+    params.epsilon = 1.0;
+    document.getElementById('valEps').innerText = '100%';
+    document.getElementById('hudEps').innerText = '100%';
+    document.getElementById('epsSlider').value = 100;
+    document.getElementById('highScore').innerText = '0';
+    resetGame();
+    updateStats();
+    showNotification('AI brain wiped!', 'danger');
+}
+
+/* ===== FLOOD FILL - KEY TO AVOIDING TRAPS ===== */
+function floodFill(startX, startY, obstacles) {
+    // Count how many cells are reachable from a starting position
+    // This tells us if a move will trap the snake
+    
+    if (startX < 0 || startX >= COLS || startY < 0 || startY >= ROWS) return 0;
+    if (obstacles.some(o => o.x === startX && o.y === startY)) return 0;
+    
+    const visited = new Set();
+    const queue = [{ x: startX, y: startY }];
+    let count = 0;
+    
+    while (queue.length > 0) {
+        const cell = queue.shift();
+        const key = `${cell.x},${cell.y}`;
+        
+        if (visited.has(key)) continue;
+        if (cell.x < 0 || cell.x >= COLS || cell.y < 0 || cell.y >= ROWS) continue;
+        if (obstacles.some(o => o.x === cell.x && o.y === cell.y)) continue;
+        
+        visited.add(key);
+        count++;
+        
+        // Add neighbors
+        for (const dir of DIRECTIONS) {
+            queue.push({ x: cell.x + dir.x, y: cell.y + dir.y });
+        }
+    }
+    
+    // Store for visualization
+    floodMap = Array.from(visited).map(k => {
+        const [x, y] = k.split(',').map(Number);
+        return { x, y };
+    });
+    
+    return count;
+}
+
+function getFloodCountForDirection(relativeDir) {
+    // relativeDir: 0=left, 1=straight, 2=right
+    const head = snake[0];
+    let newDir;
+    
+    if (relativeDir === 0) {
+        newDir = (direction + 3) % 4; // Left
+    } else if (relativeDir === 1) {
+        newDir = direction; // Straight
+    } else {
+        newDir = (direction + 1) % 4; // Right
+    }
+    
+    const dir = DIRECTIONS[newDir];
+    const newX = head.x + dir.x;
+    const newY = head.y + dir.y;
+    
+    // Obstacles = snake body (excluding tail which will move)
+    const obstacles = snake.slice(0, -1);
+    
+    return floodFill(newX, newY, obstacles);
+}
+
+function canReachTail(fromX, fromY) {
+    // Check if we can reach our tail from a position
+    // This is crucial - if we can always reach our tail, we can't trap ourselves
+    const tail = snake[snake.length - 1];
+    const obstacles = snake.slice(0, -1); // Exclude tail
+    
+    // BFS to tail
+    const visited = new Set();
+    const queue = [{ x: fromX, y: fromY }];
+    
+    while (queue.length > 0) {
+        const cell = queue.shift();
+        const key = `${cell.x},${cell.y}`;
+        
+        if (cell.x === tail.x && cell.y === tail.y) return true;
+        if (visited.has(key)) continue;
+        if (cell.x < 0 || cell.x >= COLS || cell.y < 0 || cell.y >= ROWS) continue;
+        if (obstacles.some(o => o.x === cell.x && o.y === cell.y)) continue;
+        
+        visited.add(key);
+        
+        for (const dir of DIRECTIONS) {
+            queue.push({ x: cell.x + dir.x, y: cell.y + dir.y });
+        }
+    }
+    
+    return false;
+}
+
+/* ===== STATE REPRESENTATION ===== */
+// Cache for expensive computations
+let cachedState = null;
+let cacheStep = -1;
+
+function getState() {
+    // Return cached if same step
+    if (cacheStep === steps && cachedState) {
+        return cachedState;
+    }
+    
+    const head = snake[0];
+    const dirVec = DIRECTIONS[direction];
+    const leftDir = DIRECTIONS[(direction + 3) % 4];
+    const rightDir = DIRECTIONS[(direction + 1) % 4];
+    
+    // Basic danger detection (fast)
+    const dangerAhead = isDanger(head.x + dirVec.x, head.y + dirVec.y);
+    const dangerLeft = isDanger(head.x + leftDir.x, head.y + leftDir.y);
+    const dangerRight = isDanger(head.x + rightDir.x, head.y + rightDir.y);
+    
+    // Food direction (fast)
+    const foodDx = food.x - head.x;
+    const foodDy = food.y - head.y;
+    let foodDir = getFoodDirection(foodDx, foodDy);
+    
+    // Only do flood fill occasionally (expensive) or when snake is long
+    let spaceAhead = 50, spaceLeft = 50, spaceRight = 50;
+    let tailReachAhead = true, tailReachLeft = true, tailReachRight = true;
+    
+    // Only compute flood fill when it matters (snake > 5 or every few steps)
+    if (snake.length > 5 || steps % 5 === 0) {
+        spaceAhead = !dangerAhead ? getFloodCountForDirection(1) : 0;
+        spaceLeft = !dangerLeft ? getFloodCountForDirection(0) : 0;
+        spaceRight = !dangerRight ? getFloodCountForDirection(2) : 0;
+        
+        tailReachAhead = !dangerAhead && canReachTail(head.x + dirVec.x, head.y + dirVec.y);
+        tailReachLeft = !dangerLeft && canReachTail(head.x + leftDir.x, head.y + leftDir.y);
+        tailReachRight = !dangerRight && canReachTail(head.x + rightDir.x, head.y + rightDir.y);
+    }
+    
+    lastFloodCounts = [spaceLeft, spaceAhead, spaceRight];
+    
+    // Discretize space into buckets
+    const discretizeSpace = (s) => {
+        if (s <= 5) return 'T';
+        if (s <= 15) return 'S';
+        if (s <= 40) return 'M';
+        return 'L';
+    };
+    
+    // Build state key - simpler version for faster learning
+    const stateKey = [
+        dangerAhead ? '1' : '0',
+        dangerLeft ? '1' : '0', 
+        dangerRight ? '1' : '0',
+        discretizeSpace(spaceAhead),
+        discretizeSpace(spaceLeft),
+        discretizeSpace(spaceRight),
+        foodDir
+    ].join('_');
+    
+    cachedState = {
+        dangerAhead, dangerLeft, dangerRight,
+        spaceAhead, spaceLeft, spaceRight,
+        foodDir,
+        tailReachAhead, tailReachLeft, tailReachRight,
+        key: stateKey
+    };
+    cacheStep = steps;
+    
+    return cachedState;
+}
+
+function getFoodDirection(dx, dy) {
+    let dir = '';
+    
+    if (direction === 0) { // UP
+        if (dy < 0) dir += 'F';
+        else if (dy > 0) dir += 'B';
+        if (dx < 0) dir += 'L';
+        else if (dx > 0) dir += 'R';
+    } else if (direction === 1) { // RIGHT
+        if (dx > 0) dir += 'F';
+        else if (dx < 0) dir += 'B';
+        if (dy < 0) dir += 'L';
+        else if (dy > 0) dir += 'R';
+    } else if (direction === 2) { // DOWN
+        if (dy > 0) dir += 'F';
+        else if (dy < 0) dir += 'B';
+        if (dx > 0) dir += 'L';
+        else if (dx < 0) dir += 'R';
+    } else { // LEFT
+        if (dx < 0) dir += 'F';
+        else if (dx > 0) dir += 'B';
+        if (dy > 0) dir += 'L';
+        else if (dy < 0) dir += 'R';
+    }
+    
+    return dir || 'X';
+}
+
+function isDanger(x, y) {
+    if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return true;
+    // Check snake body (excluding last segment which will move)
+    for (let i = 0; i < snake.length - 1; i++) {
+        if (snake[i].x === x && snake[i].y === y) return true;
+    }
+    return false;
+}
+
+/* ===== Q-LEARNING ===== */
+function getQValues(stateKey) {
+    if (!qTable[stateKey]) {
+        qTable[stateKey] = [0, 0, 0]; // [left, straight, right]
+    }
+    return qTable[stateKey];
+}
+
+function chooseAction(state) {
+    const qValues = getQValues(state.key);
+    
+    // Epsilon-greedy exploration
+    if (Math.random() < params.epsilon) {
+        // During exploration, still prefer safe actions
+        const safeActions = [];
+        if (!state.dangerLeft) safeActions.push(0);
+        if (!state.dangerAhead) safeActions.push(1);
+        if (!state.dangerRight) safeActions.push(2);
+        
+        if (safeActions.length > 0) {
+            return safeActions[Math.floor(Math.random() * safeActions.length)];
+        }
+        // All directions dangerous, pick random
+        return Math.floor(Math.random() * 3);
+    }
+    
+    // Exploitation: choose best Q-value, but never pick known death
+    let bestAction = 1; // Default straight
+    let bestQ = -Infinity;
+    
+    for (let i = 0; i < 3; i++) {
+        // Check if this action is immediately fatal
+        const isFatal = (i === 0 && state.dangerLeft) ||
+                        (i === 1 && state.dangerAhead) ||
+                        (i === 2 && state.dangerRight);
+        
+        if (!isFatal && qValues[i] > bestQ) {
+            bestQ = qValues[i];
+            bestAction = i;
+        }
+    }
+    
+    // If all safe actions have equal Q, pick based on food direction
+    if (bestQ === 0) {
+        const foodActions = [];
+        if (state.foodDir.includes('L') && !state.dangerLeft) foodActions.push(0);
+        if (state.foodDir.includes('F') && !state.dangerAhead) foodActions.push(1);
+        if (state.foodDir.includes('R') && !state.dangerRight) foodActions.push(2);
+        if (foodActions.length > 0) {
+            return foodActions[Math.floor(Math.random() * foodActions.length)];
+        }
+    }
+    
+    return bestAction;
+}
+
+function updateQValue(stateKey, action, reward, nextStateKey, done) {
+    const qValues = getQValues(stateKey);
+    const nextQValues = getQValues(nextStateKey);
+    
+    const maxNextQ = done ? 0 : Math.max(...nextQValues);
+    const newQ = qValues[action] + params.alpha * (reward + params.gamma * maxNextQ - qValues[action]);
+    
+    qTable[stateKey][action] = newQ;
+}
+
+function learnFromBadAction(stateKey, badAction, severity) {
+    // Severity: 'fatal' (collision), 'bad' (trap), 'minor' (suboptimal)
+    const qValues = getQValues(stateKey);
+    
+    let penalty, boost;
+    if (severity === 'fatal') {
+        penalty = 5.0;  // Strong penalty for death
+        boost = 1.0;    // Strong boost to alternatives
+    } else if (severity === 'bad') {
+        penalty = 1.0;
+        boost = 0.3;
+    } else {
+        penalty = 0.3;
+        boost = 0.1;
+    }
+    
+    // Set bad action to very negative
+    qValues[badAction] = Math.min(qValues[badAction], -penalty);
+    qValues[badAction] -= penalty;
+    
+    // Boost alternatives
+    for (let i = 0; i < 3; i++) {
+        if (i !== badAction) {
+            qValues[i] += boost;
+        }
+    }
+    
+    // Store in memory for replay
+    negativeMemory.push({ state: stateKey, action: badAction, severity });
+    if (negativeMemory.length > maxNegativeMemory) negativeMemory.shift();
+}
+
+function learnFromGoodAction(stateKey, goodAction, magnitude) {
+    // Positive reinforcement for good moves
+    const qValues = getQValues(stateKey);
+    qValues[goodAction] += magnitude;
+}
+
+function replayMemory() {
+    // Replay a sample of negative memories
+    if (negativeMemory.length < 5) return;
+    
+    // Random sample of 5 memories
+    for (let i = 0; i < 5; i++) {
+        const idx = Math.floor(Math.random() * negativeMemory.length);
+        const memory = negativeMemory[idx];
+        const qValues = getQValues(memory.state);
+        
+        // Reinforce: keep bad action negative
+        qValues[memory.action] -= 0.5;
+    }
+}
+
+/* ===== GAME STEP ===== */
+function step() {
+    const state = getState();
+    const action = chooseAction(state);
+    
+    // Store previous space
+    const prevMaxSpace = Math.max(state.spaceLeft, state.spaceAhead, state.spaceRight);
+    
+    // Invalidate cache since we're about to change state
+    cachedState = null;
+    
+    // Apply action
+    if (action === 0) {
+        direction = (direction + 3) % 4;
+    } else if (action === 2) {
+        direction = (direction + 1) % 4;
+    }
+    
+    // Move
+    const head = snake[0];
+    const dir = DIRECTIONS[direction];
+    const newHead = { x: head.x + dir.x, y: head.y + dir.y };
+    
+    // Calculate reward
+    let reward = -0.01;
+    let done = false;
+    let trapped = false;
+    
+    // Wall collision
+    if (newHead.x < 0 || newHead.x >= COLS || newHead.y < 0 || newHead.y >= ROWS) {
+        reward = -100;
+        done = true;
+        // LEARN: NEVER do this action in this state!
+        learnFromBadAction(state.key, action, 'fatal');
+    }
+    // Self collision
+    else if (snake.some(s => s.x === newHead.x && s.y === newHead.y)) {
+        reward = -100;
+        done = true;
+        trapped = true;
+        trappedCount++;
+        // LEARN: NEVER do this action in this state!
+        learnFromBadAction(state.key, action, 'fatal');
+    }
+    // Food
+    else if (newHead.x === food.x && newHead.y === food.y) {
+        reward = 50;  // Big reward for food!
+        score++;
+        stepsWithoutFood = 0;
+        snake.unshift(newHead);
+        
+        // LEARN: This was a GREAT action!
+        learnFromGoodAction(state.key, action, 3.0);
+        
+        if (score > highScore) {
+            highScore = score;
+            document.getElementById('highScore').innerText = highScore;
+        }
+        
+        spawnFood();
+    }
+    // Normal move
+    else {
+        snake.unshift(newHead);
+        snake.pop();
+        stepsWithoutFood++;
+        
+        // Small reward for moving toward food
+        const oldDist = Math.abs(head.x - food.x) + Math.abs(head.y - food.y);
+        const newDist = Math.abs(newHead.x - food.x) + Math.abs(newHead.y - food.y);
+        if (newDist < oldDist) {
+            reward = 1;  // Good - moving toward food
+            learnFromGoodAction(state.key, action, 0.5);
+        } else {
+            reward = -1; // Bad - moving away from food
+        }
+        
+        // Check for trap situations (only occasionally to save CPU)
+        if (steps % 3 === 0) {
+            const newState = getState();
+            const newMaxSpace = Math.max(newState.spaceLeft, newState.spaceAhead, newState.spaceRight);
+            
+            // Penalty for reducing available space significantly
+            if (newMaxSpace < prevMaxSpace * 0.4 && prevMaxSpace > 10) {
+                reward -= 10;
+                learnFromBadAction(state.key, action, 'bad');
+            }
+            
+            // Check tail reachability
+            const tailReachable = newState.tailReachAhead || newState.tailReachLeft || newState.tailReachRight;
+            if (!tailReachable && snake.length > 5) {
+                reward -= 15;
+                learnFromBadAction(state.key, action, 'bad');
+            }
+        }
+    }
+    
+    // Timeout
+    if (stepsWithoutFood > COLS * ROWS * 2) {
+        reward = -5;
+        done = true;
+    }
+    
+    steps++;
+    
+    // Update Q
+    const nextState = getState();
+    updateQValue(state.key, action, reward, nextState.key, done);
+    
+    // Periodically replay negative memories
+    if (steps % 20 === 0) {
+        replayMemory();
+    }
+    
+    // Update display
+    updateStateDisplay(state);
+    
+    if (done) {
+        endGame(trapped);
+    }
+    
+    updateHUD();
+}
+
+function endGame(wasTrapped) {
+    gameCount++;
+    scoreHistory.push(score);
+    if (scoreHistory.length > 100) scoreHistory.shift();
+    
+    // Epsilon decay
+    if (document.getElementById('autoDecayToggle').checked && params.epsilon > 0.01) {
+        params.epsilon *= 0.99;  // Faster decay for quicker exploitation
+        document.getElementById('valEps').innerText = Math.round(params.epsilon * 100) + '%';
+        document.getElementById('hudEps').innerText = Math.round(params.epsilon * 100) + '%';
+        document.getElementById('epsSlider').value = Math.round(params.epsilon * 100);
+    }
+    
+    updateStats();
+    resetGame();
+}
+
+/* ===== RENDERING ===== */
+function render() {
+    ctx.fillStyle = '#0a0c12';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw flood fill visualization
+    if (showFloodToggle && floodMap.length > 0) {
+        ctx.fillStyle = 'rgba(139, 92, 246, 0.15)';
+        for (const cell of floodMap) {
+            ctx.fillRect(cell.x * TILE_SIZE, cell.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        }
+    }
+    
+    // Draw grid
+    ctx.strokeStyle = '#1a1d29';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= COLS; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * TILE_SIZE, 0);
+        ctx.lineTo(i * TILE_SIZE, canvas.height);
+        ctx.stroke();
+    }
+    for (let j = 0; j <= ROWS; j++) {
+        ctx.beginPath();
+        ctx.moveTo(0, j * TILE_SIZE);
+        ctx.lineTo(canvas.width, j * TILE_SIZE);
+        ctx.stroke();
+    }
+    
+    // Draw vision rays
+    if (showVisionToggle && snake.length > 0) {
+        drawVision();
+    }
+    
+    // Draw food
+    ctx.fillStyle = '#ff6b6b';
+    ctx.shadowColor = '#ff6b6b';
+    ctx.shadowBlur = 15;
+    ctx.beginPath();
+    ctx.arc(
+        food.x * TILE_SIZE + TILE_SIZE / 2,
+        food.y * TILE_SIZE + TILE_SIZE / 2,
+        TILE_SIZE / 3,
+        0, Math.PI * 2
+    );
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    
+    // Draw snake
+    for (let i = 0; i < snake.length; i++) {
+        const seg = snake[i];
+        const isHead = i === 0;
+        
+        const t = i / Math.max(snake.length - 1, 1);
+        const r = Math.floor(0 + t * 20);
+        const g = Math.floor(255 - t * 100);
+        const b = Math.floor(136 - t * 50);
+        
+        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        
+        if (isHead) {
+            ctx.shadowColor = '#00ff88';
+            ctx.shadowBlur = 15;
+        }
+        
+        const padding = 2;
+        ctx.beginPath();
+        ctx.roundRect(
+            seg.x * TILE_SIZE + padding,
+            seg.y * TILE_SIZE + padding,
+            TILE_SIZE - padding * 2,
+            TILE_SIZE - padding * 2,
+            isHead ? 8 : 4
+        );
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        
+        // Eyes
+        if (isHead) {
+            const dir = DIRECTIONS[direction];
+            const cx = seg.x * TILE_SIZE + TILE_SIZE / 2;
+            const cy = seg.y * TILE_SIZE + TILE_SIZE / 2;
+            
+            ctx.fillStyle = '#000';
+            let e1x, e1y, e2x, e2y;
+            const eo = TILE_SIZE / 5;
+            const ef = TILE_SIZE / 6;
+            
+            if (direction === 0) {
+                e1x = cx - eo; e2x = cx + eo;
+                e1y = e2y = cy - ef;
+            } else if (direction === 1) {
+                e1y = cy - eo; e2y = cy + eo;
+                e1x = e2x = cx + ef;
+            } else if (direction === 2) {
+                e1x = cx - eo; e2x = cx + eo;
+                e1y = e2y = cy + ef;
+            } else {
+                e1y = cy - eo; e2y = cy + eo;
+                e1x = e2x = cx - ef;
+            }
+            
+            ctx.beginPath();
+            ctx.arc(e1x, e1y, 3, 0, Math.PI * 2);
+            ctx.arc(e2x, e2y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+}
+
+function drawVision() {
+    const head = snake[0];
+    const hx = head.x * TILE_SIZE + TILE_SIZE / 2;
+    const hy = head.y * TILE_SIZE + TILE_SIZE / 2;
+    
+    const state = getState();
+    const rayLen = TILE_SIZE * 1.5;
+    
+    const dirVec = DIRECTIONS[direction];
+    const leftDir = DIRECTIONS[(direction + 3) % 4];
+    const rightDir = DIRECTIONS[(direction + 1) % 4];
+    
+    // Ahead
+    ctx.strokeStyle = state.dangerAhead ? 'rgba(255,68,85,0.7)' : 'rgba(0,255,136,0.4)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(hx + dirVec.x * rayLen, hy + dirVec.y * rayLen);
+    ctx.stroke();
+    
+    // Left
+    ctx.strokeStyle = state.dangerLeft ? 'rgba(255,68,85,0.7)' : 'rgba(0,255,136,0.4)';
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(hx + leftDir.x * rayLen, hy + leftDir.y * rayLen);
+    ctx.stroke();
+    
+    // Right
+    ctx.strokeStyle = state.dangerRight ? 'rgba(255,68,85,0.7)' : 'rgba(0,255,136,0.4)';
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(hx + rightDir.x * rayLen, hy + rightDir.y * rayLen);
+    ctx.stroke();
+    
+    // Draw space counts
+    ctx.font = 'bold 10px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#8b5cf6';
+    
+    if (!state.dangerLeft) {
+        ctx.fillText(lastFloodCounts[0], hx + leftDir.x * rayLen * 1.3, hy + leftDir.y * rayLen * 1.3);
+    }
+    if (!state.dangerAhead) {
+        ctx.fillText(lastFloodCounts[1], hx + dirVec.x * rayLen * 1.3, hy + dirVec.y * rayLen * 1.3);
+    }
+    if (!state.dangerRight) {
+        ctx.fillText(lastFloodCounts[2], hx + rightDir.x * rayLen * 1.3, hy + rightDir.y * rayLen * 1.3);
+    }
+}
+
+/* ===== UI ===== */
+function updateHUD() {
+    document.getElementById('hudGame').innerText = gameCount;
+    document.getElementById('hudScore').innerText = score;
+    document.getElementById('hudLength').innerText = snake.length;
+    document.getElementById('hudSpace').innerText = Math.max(...lastFloodCounts);
+}
+
+function updateStateDisplay(state) {
+    document.getElementById('sDanger').innerText = state.dangerAhead ? '⚠️ YES' : '✓ NO';
+    document.getElementById('sDanger').className = 'state-val ' + (state.dangerAhead ? 'danger' : 'safe');
+    
+    document.getElementById('sDangerL').innerText = state.dangerLeft ? '⚠️ YES' : '✓ NO';
+    document.getElementById('sDangerL').className = 'state-val ' + (state.dangerLeft ? 'danger' : 'safe');
+    
+    document.getElementById('sDangerR').innerText = state.dangerRight ? '⚠️ YES' : '✓ NO';
+    document.getElementById('sDangerR').className = 'state-val ' + (state.dangerRight ? 'danger' : 'safe');
+    
+    document.getElementById('sSpaceA').innerText = state.spaceAhead;
+    document.getElementById('sSpaceA').className = 'state-val ' + (state.spaceAhead < 10 ? 'warn' : 'safe');
+    
+    document.getElementById('sSpaceL').innerText = state.spaceLeft;
+    document.getElementById('sSpaceL').className = 'state-val ' + (state.spaceLeft < 10 ? 'warn' : 'safe');
+    
+    document.getElementById('sSpaceR').innerText = state.spaceRight;
+    document.getElementById('sSpaceR').className = 'state-val ' + (state.spaceRight < 10 ? 'warn' : 'safe');
+    
+    document.getElementById('sFood').innerText = state.foodDir;
+    
+    const tailReachable = state.tailReachAhead || state.tailReachLeft || state.tailReachRight;
+    document.getElementById('sTail').innerText = tailReachable ? '✓ YES' : '✗ NO';
+    document.getElementById('sTail').className = 'state-val ' + (tailReachable ? 'safe' : 'danger');
+}
+
+function updateStats() {
+    document.getElementById('statGames').innerText = gameCount;
+    document.getElementById('statTrapped').innerText = trappedCount;
+    
+    if (scoreHistory.length > 0) {
+        const avg = scoreHistory.reduce((a, b) => a + b, 0) / scoreHistory.length;
+        document.getElementById('statAvgScore').innerText = avg.toFixed(1);
+        
+        const recent = scoreHistory.slice(-50);
+        document.getElementById('statBest50').innerText = Math.max(...recent);
+    }
+    
+    drawChart();
+}
+
+function drawChart() {
+    chartCtx.fillStyle = '#0a0c12';
+    chartCtx.fillRect(0, 0, chartCanvas.width, chartCanvas.height);
+    
+    if (scoreHistory.length < 2) return;
+    
+    const maxScore = Math.max(...scoreHistory, 1);
+    const w = chartCanvas.width;
+    const h = chartCanvas.height;
+    
+    chartCtx.strokeStyle = '#00ff88';
+    chartCtx.lineWidth = 1.5;
+    chartCtx.beginPath();
+    
+    for (let i = 0; i < scoreHistory.length; i++) {
+        const x = (i / (scoreHistory.length - 1)) * w;
+        const y = h - (scoreHistory[i] / maxScore) * h * 0.9 - 5;
+        
+        if (i === 0) chartCtx.moveTo(x, y);
+        else chartCtx.lineTo(x, y);
+    }
+    chartCtx.stroke();
+    
+    chartCtx.lineTo(w, h);
+    chartCtx.lineTo(0, h);
+    chartCtx.closePath();
+    chartCtx.fillStyle = 'rgba(0, 255, 136, 0.1)';
+    chartCtx.fill();
+}
+
+/* ===== CONTROLS ===== */
+function togglePause() {
+    isPaused = !isPaused;
+    document.getElementById('btnPause').innerText = isPaused ? '▶️ PLAY' : '⏸️ PAUSE';
+    document.getElementById('btnPause').classList.toggle('active', !isPaused);
+}
+
+function toggleWarp() {
+    isWarp = !isWarp;
+    document.getElementById('btnWarp').classList.toggle('active', isWarp);
+    showNotification(isWarp ? `WARP ${warpMultiplier}x!` : 'Normal speed', 'success');
+}
+
+function updateGridSizePreview(value) {
+    document.getElementById('valGridSize').innerText = value + 'x' + value;
+}
+
+function applyGridSize() {
+    GRID_SIZE = parseInt(document.getElementById('gridSizeSlider').value);
+    COLS = GRID_SIZE;
+    ROWS = GRID_SIZE;
+    updateCanvasSize();
+    resetBrain();
+    showNotification(`Grid: ${GRID_SIZE}x${GRID_SIZE}`, 'success');
+}
+
+function updateParam(param, value) {
+    if (param === 'epsilon') {
+        params.epsilon = value / 100;
+        document.getElementById('valEps').innerText = value + '%';
+        document.getElementById('hudEps').innerText = value + '%';
+    } else if (param === 'alpha') {
+        params.alpha = value / 100;  // Now 5-50 slider = 0.05-0.50 alpha
+        document.getElementById('valAlpha').innerText = (value / 100).toFixed(2);
+    }
+}
+
+function toggleSection(header) {
+    header.classList.toggle('collapsed');
+    header.nextElementSibling.classList.toggle('collapsed');
+}
+
+function showNotification(text, type) {
+    const notification = document.getElementById('notification');
+    notification.textContent = text;
+    notification.className = 'notification ' + type + ' show';
+    setTimeout(() => notification.classList.remove('show'), 1500);
+}
+
+/* ===== MAIN LOOP ===== */
+function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const delta = timestamp - lastTime;
+    
+    const stepsPerFrame = isWarp ? warpMultiplier : 1;
+    const interval = isWarp ? 0 : (1000 / speed);
+    
+    if (!isPaused && delta >= interval) {
+        for (let i = 0; i < stepsPerFrame; i++) {
+            step();
+        }
+        lastTime = timestamp;
+    }
+    
+    render();
+    animationId = requestAnimationFrame(loop);
+}
+
+// Start
+init();
+    </script>
+</body>
+</html>

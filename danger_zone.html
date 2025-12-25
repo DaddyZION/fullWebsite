@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Danger Zone Navigator - Learning What NOT To Do</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+            --bg: #0a0a10;
+            --panel: #101218;
+            --accent: #00ffaa;
+            --danger: #ff2244;
+            --safe: #22ff66;
+            --unknown: #333344;
+            --warn: #ffaa00;
+            --purple: #aa44ff;
+            --cyan: #00ccff;
+            --text: #e8ecf0;
+            --text-dim: #667788;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 340px;
+            background: var(--panel);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 4px 0 30px rgba(0,0,0,0.5);
+            overflow-y: auto;
+            z-index: 10;
+            border-right: 1px solid #1a1e28;
+        }
+
+        .main-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            background: radial-gradient(ellipse at center, #12141a 0%, #08080c 100%);
+        }
+
+        h1 { 
+            margin: 0; 
+            font-size: 1.3rem; 
+            letter-spacing: 1px;
+            color: var(--danger);
+            text-shadow: 0 0 20px rgba(255, 34, 68, 0.5);
+        }
+        h3 { 
+            margin: 0 0 8px 0; 
+            font-size: 0.7rem; 
+            text-transform: uppercase; 
+            color: var(--text-dim); 
+            border-bottom: 1px solid #222; 
+            padding-bottom: 5px; 
+            letter-spacing: 1px; 
+        }
+
+        .subtitle {
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+
+        .control-group { margin-bottom: 5px; }
+        .control-row { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            font-size: 0.8rem; 
+            margin-bottom: 4px; 
+        }
+        .control-row span:last-child {
+            font-family: 'Courier New', monospace;
+            color: var(--accent);
+        }
+        
+        input[type=range] { 
+            width: 100%; 
+            cursor: pointer; 
+            accent-color: var(--accent);
+        }
+        
+        button {
+            background: #1a1e28;
+            border: 1px solid #2a3040;
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.75rem;
+        }
+        button:hover { background: #252a38; border-color: #3a4558; }
+        button.primary { 
+            background: linear-gradient(135deg, var(--accent), #00cc88); 
+            color: #000; 
+            border: none; 
+        }
+        button.primary:hover { filter: brightness(1.1); }
+        button.danger { 
+            background: linear-gradient(135deg, var(--danger), #cc0022);
+            color: #fff; 
+            border: none; 
+        }
+        button.danger:hover { filter: brightness(1.2); }
+
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-full { width: 100%; }
+
+        /* Toggle Box */
+        .toggle-box {
+            background: #0c0e14;
+            border: 1px solid #1a1e28;
+            padding: 10px 12px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        .toggle-box.danger { border-left: 3px solid var(--danger); }
+        .toggle-box.safe { border-left: 3px solid var(--safe); }
+        .toggle-box.cyan { border-left: 3px solid var(--cyan); }
+        .toggle-box.purple { border-left: 3px solid var(--purple); }
+        
+        .toggle-label { display: flex; flex-direction: column; }
+        .toggle-label span:first-child { font-weight: 600; font-size: 0.75rem; }
+        .toggle-label span:last-child { font-size: 0.6rem; color: var(--text-dim); margin-top: 2px; }
+
+        /* Toggle Switch */
+        .toggle-switch {
+            position: relative; 
+            display: inline-block; 
+            width: 36px; 
+            height: 18px; 
+            flex-shrink: 0;
+        }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #2a3040; transition: .3s; border-radius: 18px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 12px; width: 12px; left: 3px; bottom: 3px;
+            background-color: #fff; transition: .3s; border-radius: 50%;
+        }
+        input:checked + .slider { background: var(--accent); }
+        input:checked + .slider:before { transform: translateX(18px); }
+
+        /* Canvas */
+        .canvas-container {
+            position: relative;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 60px rgba(255, 34, 68, 0.15);
+        }
+        #gameCanvas {
+            background: #000;
+            display: block;
+        }
+
+        /* HUD */
+        .hud-overlay {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 10, 16, 0.95);
+            padding: 10px 25px;
+            border-radius: 25px;
+            border: 1px solid #222;
+            display: flex;
+            gap: 30px;
+            backdrop-filter: blur(10px);
+            z-index: 20;
+        }
+        .hud-item { 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+        }
+        .hud-label { 
+            font-size: 0.6rem; 
+            color: var(--text-dim); 
+            text-transform: uppercase; 
+            letter-spacing: 1px;
+        }
+        .hud-val { 
+            font-family: 'Courier New', monospace; 
+            font-weight: bold; 
+            font-size: 1.1rem; 
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 6px;
+        }
+        .stat-box {
+            background: #080a0e;
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #151820;
+        }
+        .stat-box .value {
+            font-size: 1.2rem;
+            font-weight: bold;
+            font-family: 'Courier New', monospace;
+        }
+        .stat-box .label {
+            font-size: 0.55rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+        .stat-box.success .value { color: var(--safe); }
+        .stat-box.danger .value { color: var(--danger); }
+        .stat-box.warn .value { color: var(--warn); }
+        .stat-box.cyan .value { color: var(--cyan); }
+
+        /* Knowledge Bar */
+        .knowledge-bar {
+            background: #080a0e;
+            border: 1px solid #151820;
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 8px;
+        }
+        .knowledge-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.7rem;
+            margin-bottom: 8px;
+        }
+        .bar-container {
+            height: 20px;
+            background: #1a1e28;
+            border-radius: 10px;
+            overflow: hidden;
+            display: flex;
+        }
+        .bar-danger {
+            background: linear-gradient(90deg, #ff2244, #ff4466);
+            height: 100%;
+            transition: width 0.3s;
+        }
+        .bar-safe {
+            background: linear-gradient(90deg, #22ff66, #44ff88);
+            height: 100%;
+            transition: width 0.3s;
+        }
+        .bar-unknown {
+            background: #333344;
+            height: 100%;
+            flex: 1;
+        }
+
+        /* Legend */
+        .legend {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-bottom: 10px;
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            flex-wrap: wrap;
+        }
+        .legend-item { 
+            display: flex; 
+            align-items: center; 
+            gap: 5px; 
+        }
+        .legend-dot { 
+            width: 12px; 
+            height: 12px; 
+            border-radius: 3px; 
+        }
+
+        /* Death Log */
+        .death-log {
+            background: #080a0e;
+            border: 1px solid #151820;
+            border-radius: 8px;
+            padding: 10px;
+            max-height: 100px;
+            overflow-y: auto;
+            font-size: 0.65rem;
+            font-family: 'Courier New', monospace;
+        }
+        .death-log::-webkit-scrollbar { width: 4px; }
+        .death-log::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+        .log-entry {
+            padding: 3px 0;
+            border-bottom: 1px solid #1a1e28;
+            display: flex;
+            justify-content: space-between;
+        }
+        .log-entry:last-child { border-bottom: none; }
+        .log-entry.death { color: var(--danger); }
+        .log-entry.win { color: var(--safe); }
+
+        /* Notification */
+        .notification {
+            position: absolute;
+            padding: 12px 24px;
+            border-radius: 25px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s;
+            z-index: 100;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+        }
+        .notification.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        .notification.success { background: var(--safe); color: #000; }
+        .notification.danger { background: var(--danger); color: #fff; }
+        .notification.info { background: var(--cyan); color: #000; }
+
+        /* Info Box */
+        .info-box {
+            background: linear-gradient(135deg, #1a0a0a, #0a0a1a);
+            border: 1px solid #2a1a1a;
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 0.7rem;
+            line-height: 1.5;
+            color: var(--text-dim);
+        }
+        .info-box strong { color: var(--text); }
+        .info-box .highlight-danger { color: var(--danger); }
+        .info-box .highlight-safe { color: var(--safe); }
+
+        /* Section */
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            padding: 3px 0;
+        }
+        .section-header:hover h3 { color: var(--text); }
+        .collapse-icon { font-size: 0.7rem; color: var(--text-dim); transition: transform 0.3s; }
+        .section-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+        .section-content { max-height: 500px; overflow: hidden; transition: max-height 0.3s; }
+        .section-content.collapsed { max-height: 0; }
+
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <div>
+            <h1>⚠️ DANGER ZONE</h1>
+            <div class="subtitle">Learning What NOT To Do</div>
+        </div>
+
+        <div class="info-box">
+            <strong>How it works:</strong><br>
+            The AI explores a grid with <span class="highlight-danger">hidden deadly traps</span>. 
+            When it dies, it learns to <strong>NEVER</strong> go there again. 
+            Watch the <span class="highlight-danger">red zones</span> grow as it discovers dangers, 
+            and <span class="highlight-safe">green paths</span> emerge as safe routes!
+        </div>
+
+        <div class="control-group">
+            <h3>Simulation</h3>
+            <div class="btn-grid">
+                <button id="btnPlay" class="primary" onclick="togglePlay()">⏸ Pause</button>
+                <button onclick="stepSim()">⏯ Step</button>
+            </div>
+            
+            <div style="margin-top: 10px; background: #0a0c10; padding: 10px; border-radius: 8px;">
+                <div class="control-row">
+                    <span>Speed</span>
+                    <span id="speedVal">5x</span>
+                </div>
+                <input type="range" id="speedSlider" min="1" max="20" value="5">
+                
+                <div class="toggle-box cyan" style="margin-top:10px; margin-bottom:0;">
+                    <div class="toggle-label">
+                        <span>⚡ TURBO MODE</span>
+                        <span>Maximum learning speed</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="turboToggle">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin:0; border:none; padding:0;">🎨 Visualization</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content">
+                <div class="toggle-box danger" style="margin-top:8px;">
+                    <div class="toggle-label">
+                        <span>💀 Danger Heatmap</span>
+                        <span>Show learned dangers in red</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="dangerToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-box safe">
+                    <div class="toggle-label">
+                        <span>✅ Safe Path Map</span>
+                        <span>Show safe routes in green</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="safeToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-box purple">
+                    <div class="toggle-label">
+                        <span>🔮 Show Hidden Traps</span>
+                        <span>Reveal all trap locations</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="revealToggle">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-box cyan">
+                    <div class="toggle-label">
+                        <span>➤ Policy Arrows</span>
+                        <span>Show learned best directions</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="arrowToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin:0; border:none; padding:0;">🧠 Learning Parameters</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content">
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Exploration (ε)</span>
+                    <span id="epsilonVal">15%</span>
+                </div>
+                <input type="range" id="epsilonSlider" min="0" max="50" value="15">
+                
+                <div class="control-row" style="margin-top:6px;">
+                    <span>Learning Rate (α)</span>
+                    <span id="alphaVal">0.5</span>
+                </div>
+                <input type="range" id="alphaSlider" min="10" max="100" value="50">
+                
+                <div class="control-row" style="margin-top:6px;">
+                    <span>Discount (γ)</span>
+                    <span id="gammaVal">0.9</span>
+                </div>
+                <input type="range" id="gammaSlider" min="50" max="99" value="90">
+
+                <div class="control-row" style="margin-top:6px;">
+                    <span>Death Penalty</span>
+                    <span id="deathPenaltyVal">-100</span>
+                </div>
+                <input type="range" id="deathPenaltySlider" min="50" max="500" value="100">
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin:0; border:none; padding:0;">🗺️ Map Settings</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content">
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Grid Size</span>
+                    <span id="gridSizeVal">12x12</span>
+                </div>
+                <input type="range" id="gridSizeSlider" min="8" max="20" value="12">
+
+                <div class="control-row" style="margin-top:6px;">
+                    <span>Trap Density</span>
+                    <span id="trapDensityVal">20%</span>
+                </div>
+                <input type="range" id="trapDensitySlider" min="10" max="40" value="20">
+
+                <button class="btn-full" style="margin-top:10px;" onclick="generateNewMap()">
+                    🎲 Generate New Map
+                </button>
+            </div>
+        </div>
+
+        <div style="margin-top:auto;">
+            <h3>Knowledge Progress</h3>
+            <div class="knowledge-bar">
+                <div class="knowledge-header">
+                    <span style="color: var(--danger);">Dangers: <span id="dangerPercent">0%</span></span>
+                    <span style="color: var(--safe);">Safe: <span id="safePercent">0%</span></span>
+                </div>
+                <div class="bar-container">
+                    <div class="bar-danger" id="dangerBar" style="width: 0%;"></div>
+                    <div class="bar-unknown" id="unknownBar"></div>
+                    <div class="bar-safe" id="safeBar" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <h3 style="margin-top:12px;">Statistics</h3>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="value" id="statEpisode">0</div>
+                    <div class="label">Episodes</div>
+                </div>
+                <div class="stat-box success">
+                    <div class="value" id="statWins">0</div>
+                    <div class="label">Escapes</div>
+                </div>
+                <div class="stat-box danger">
+                    <div class="value" id="statDeaths">0</div>
+                    <div class="label">Deaths</div>
+                </div>
+                <div class="stat-box warn">
+                    <div class="value" id="statRate">0%</div>
+                    <div class="label">Survival Rate</div>
+                </div>
+                <div class="stat-box cyan">
+                    <div class="value" id="statBacktracks">0</div>
+                    <div class="label">Backtracks</div>
+                </div>
+                <div class="stat-box">
+                    <div class="value" id="statEfficiency">0%</div>
+                    <div class="label">Path Efficiency</div>
+                </div>
+            </div>
+
+            <h3 style="margin-top:12px;">Recent Events</h3>
+            <div class="death-log" id="deathLog">
+                <div style="color: var(--text-dim); text-align: center; padding: 10px;">
+                    Events will appear here...
+                </div>
+            </div>
+
+            <button class="btn-full danger" style="margin-top:12px;" onclick="resetBrain()">
+                ☢️ WIPE MEMORY
+            </button>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <div class="hud-overlay">
+            <div class="hud-item">
+                <div class="hud-label">Episode</div>
+                <div class="hud-val" id="hudEpisode">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Steps</div>
+                <div class="hud-val" id="hudSteps">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Status</div>
+                <div class="hud-val" id="hudStatus" style="color: var(--cyan);">Exploring</div>
+            </div>
+        </div>
+
+        <div class="legend">
+            <div class="legend-item"><div class="legend-dot" style="background: #ffffff;"></div> Agent</div>
+            <div class="legend-item"><div class="legend-dot" style="background: var(--safe);"></div> Exit</div>
+            <div class="legend-item"><div class="legend-dot" style="background: var(--danger);"></div> Known Trap</div>
+            <div class="legend-item"><div class="legend-dot" style="background: #444455;"></div> Unknown</div>
+            <div class="legend-item"><div class="legend-dot" style="background: var(--cyan); opacity: 0.5;"></div> Visited (this run)</div>
+        </div>
+
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="600" height="600"></canvas>
+        </div>
+
+        <div style="font-size: 0.65rem; color: #445; margin-top: 10px;">
+            Space = Pause | R = Reset Episode | N = New Map | Arrow Keys = Manual
+        </div>
+
+        <div class="notification" id="notification"></div>
+    </div>
+
+    <script>
+        // ============================================
+        // CONFIGURATION
+        // ============================================
+        let CONFIG = {
+            gridSize: 12,
+            cellSize: 48,
+            trapDensity: 0.20
+        };
+
+        // ============================================
+        // GAME STATE
+        // ============================================
+        let state = {
+            grid: [],           // 0 = empty, 1 = trap, 2 = goal
+            discovered: [],     // Which traps have been discovered
+            agent: { x: 0, y: 0 },
+            goal: { x: 0, y: 0 },
+            episode: 0,
+            steps: 0,
+            maxSteps: 200,
+            wins: 0,
+            deaths: 0,
+            running: true,
+            turbo: false,
+            speed: 5,
+            deathLog: [],
+            particles: [],
+            manualControl: false,
+            lastAction: -1,
+            visitedThisEpisode: new Set(),  // Track cells visited this episode
+            backtrackCount: 0               // Count backtracks for stats
+        };
+
+        let params = {
+            epsilon: 0.15,
+            alpha: 0.5,      // High learning rate - learn fast from deaths
+            gamma: 0.9,
+            deathPenalty: -100  // HUGE negative for dying
+        };
+
+        // ============================================
+        // Q-TABLE - The Brain's Memory
+        // ============================================
+        // qTable[x][y] = [up, right, down, left] Q-values
+        let qTable = [];
+        
+        // Track what we've learned about each cell
+        // learnedDanger[x][y] = how dangerous we think this cell is (-1 to 0)
+        // learnedSafe[x][y] = how safe we think this cell is (0 to 1)
+        let learnedDanger = [];
+        let learnedSafe = [];
+        let visitCount = [];
+
+        const ACTIONS = [
+            { dx: 0, dy: -1, name: '↑' },  // Up
+            { dx: 1, dy: 0, name: '→' },   // Right
+            { dx: 0, dy: 1, name: '↓' },   // Down
+            { dx: -1, dy: 0, name: '←' }   // Left
+        ];
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+        function init() {
+            generateNewMap();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function generateNewMap() {
+            const size = CONFIG.gridSize;
+            
+            // Reset everything
+            state.grid = [];
+            state.discovered = [];
+            qTable = [];
+            learnedDanger = [];
+            learnedSafe = [];
+            visitCount = [];
+            
+            for (let x = 0; x < size; x++) {
+                state.grid[x] = [];
+                state.discovered[x] = [];
+                qTable[x] = [];
+                learnedDanger[x] = [];
+                learnedSafe[x] = [];
+                visitCount[x] = [];
+                
+                for (let y = 0; y < size; y++) {
+                    state.grid[x][y] = 0;
+                    state.discovered[x][y] = false;
+                    qTable[x][y] = [0, 0, 0, 0];  // Initialize Q-values to 0
+                    learnedDanger[x][y] = 0;
+                    learnedSafe[x][y] = 0;
+                    visitCount[x][y] = 0;
+                }
+            }
+
+            // Place traps randomly
+            const trapCount = Math.floor(size * size * CONFIG.trapDensity);
+            let placed = 0;
+            while (placed < trapCount) {
+                const x = Math.floor(Math.random() * size);
+                const y = Math.floor(Math.random() * size);
+                
+                // Don't place trap at start or goal area
+                if ((x < 2 && y < 2) || (x >= size - 2 && y >= size - 2)) continue;
+                if (state.grid[x][y] === 0) {
+                    state.grid[x][y] = 1; // Trap
+                    placed++;
+                }
+            }
+
+            // Set goal
+            state.goal = { x: size - 1, y: size - 1 };
+            state.grid[state.goal.x][state.goal.y] = 2;
+            
+            // Ensure path from start to goal exists
+            ensurePath();
+
+            // Reset stats
+            state.episode = 0;
+            state.wins = 0;
+            state.deaths = 0;
+            state.deathLog = [];
+            
+            resetEpisode();
+            updateStats();
+            showNotification('New map generated!', 'info');
+        }
+
+        function ensurePath() {
+            // Simple path clearing from start to goal
+            let x = 0, y = 0;
+            while (x < state.goal.x || y < state.goal.y) {
+                state.grid[x][y] = 0;
+                if (Math.random() < 0.6 && x < state.goal.x) {
+                    x++;
+                } else if (y < state.goal.y) {
+                    y++;
+                } else {
+                    x++;
+                }
+            }
+            state.grid[state.goal.x][state.goal.y] = 2;
+        }
+
+        function resetEpisode() {
+            state.agent = { x: 0, y: 0 };
+            state.steps = 0;
+            state.particles = [];
+            state.visitedThisEpisode = new Set();
+            state.visitedThisEpisode.add('0,0');  // Mark start as visited
+        }
+
+        function resetBrain() {
+            for (let x = 0; x < CONFIG.gridSize; x++) {
+                for (let y = 0; y < CONFIG.gridSize; y++) {
+                    qTable[x][y] = [0, 0, 0, 0];
+                    learnedDanger[x][y] = 0;
+                    learnedSafe[x][y] = 0;
+                    visitCount[x][y] = 0;
+                    state.discovered[x][y] = false;
+                }
+            }
+            state.episode = 0;
+            state.wins = 0;
+            state.deaths = 0;
+            state.deathLog = [];
+            resetEpisode();
+            updateStats();
+            showNotification('Memory wiped!', 'danger');
+        }
+
+        // ============================================
+        // Q-LEARNING
+        // ============================================
+        function getValidActions(x, y) {
+            const valid = [];
+            ACTIONS.forEach((action, i) => {
+                const nx = x + action.dx;
+                const ny = y + action.dy;
+                if (nx >= 0 && nx < CONFIG.gridSize && ny >= 0 && ny < CONFIG.gridSize) {
+                    valid.push(i);
+                }
+            });
+            return valid;
+        }
+
+        function getBestAction(x, y) {
+            const q = qTable[x][y];
+            const valid = getValidActions(x, y);
+            
+            let bestQ = -Infinity;
+            let bestActions = [];
+            
+            valid.forEach(i => {
+                if (q[i] > bestQ) {
+                    bestQ = q[i];
+                    bestActions = [i];
+                } else if (q[i] === bestQ) {
+                    bestActions.push(i);
+                }
+            });
+            
+            return bestActions[Math.floor(Math.random() * bestActions.length)];
+        }
+
+        function chooseAction(x, y) {
+            const valid = getValidActions(x, y);
+            
+            // Filter out cells we've already visited this episode (prevents back-and-forth)
+            const unvisitedActions = valid.filter(i => {
+                const nx = x + ACTIONS[i].dx;
+                const ny = y + ACTIONS[i].dy;
+                return !state.visitedThisEpisode.has(`${nx},${ny}`);
+            });
+            
+            // Also filter out dangerous cells
+            const safeUnvisitedActions = unvisitedActions.filter(i => {
+                const nx = x + ACTIONS[i].dx;
+                const ny = y + ACTIONS[i].dy;
+                return learnedDanger[nx][ny] > -50;
+            });
+            
+            // Epsilon-greedy with smart avoidance
+            if (Math.random() < params.epsilon) {
+                // Prefer unvisited safe cells during exploration
+                if (safeUnvisitedActions.length > 0) {
+                    return safeUnvisitedActions[Math.floor(Math.random() * safeUnvisitedActions.length)];
+                }
+                // Fall back to any unvisited cell
+                if (unvisitedActions.length > 0) {
+                    return unvisitedActions[Math.floor(Math.random() * unvisitedActions.length)];
+                }
+                // Last resort: any valid action (will get penalized for backtracking)
+                return valid[Math.floor(Math.random() * valid.length)];
+            }
+            
+            // Exploitation: prefer unvisited cells with best Q-values
+            if (safeUnvisitedActions.length > 0) {
+                return getBestActionFrom(x, y, safeUnvisitedActions);
+            }
+            if (unvisitedActions.length > 0) {
+                return getBestActionFrom(x, y, unvisitedActions);
+            }
+            return getBestAction(x, y);
+        }
+        
+        function getBestActionFrom(x, y, actionList) {
+            const q = qTable[x][y];
+            let bestQ = -Infinity;
+            let bestActions = [];
+            
+            actionList.forEach(i => {
+                if (q[i] > bestQ) {
+                    bestQ = q[i];
+                    bestActions = [i];
+                } else if (q[i] === bestQ) {
+                    bestActions.push(i);
+                }
+            });
+            
+            return bestActions[Math.floor(Math.random() * bestActions.length)];
+        }
+
+        // ============================================
+        // GAME STEP
+        // ============================================
+        function step() {
+            if (!state.running && !state.turbo) return;
+
+            const { x, y } = state.agent;
+            let action;
+
+            if (state.manualControl && state.lastAction >= 0) {
+                action = state.lastAction;
+                state.lastAction = -1;
+            } else if (state.manualControl) {
+                return; // Wait for input
+            } else {
+                action = chooseAction(x, y);
+            }
+
+            const move = ACTIONS[action];
+            let nx = x + move.dx;
+            let ny = y + move.dy;
+
+            // Boundary check
+            if (nx < 0 || nx >= CONFIG.gridSize || ny < 0 || ny >= CONFIG.gridSize) {
+                nx = x;
+                ny = y;
+            }
+
+            // Calculate reward
+            let reward = -0.1; // Small step penalty
+            let done = false;
+            
+            // Check if backtracking (revisiting a cell this episode)
+            const cellKey = `${nx},${ny}`;
+            const isBacktrack = state.visitedThisEpisode.has(cellKey);
+            
+            if (isBacktrack) {
+                reward -= 2; // Strong penalty for going back to visited cell
+                state.backtrackCount++;
+                
+                // Learn that going back is bad from this position
+                qTable[x][y][action] = Math.min(qTable[x][y][action], -5);
+            }
+            
+            // Mark as visited this episode
+            state.visitedThisEpisode.add(cellKey);
+
+            // Track visit
+            visitCount[nx][ny]++;
+
+            // Check what we stepped on
+            const cell = state.grid[nx][ny];
+
+            if (cell === 1) {
+                // HIT A TRAP - DEATH!
+                reward = params.deathPenalty;
+                done = true;
+                state.deaths++;
+                state.discovered[nx][ny] = true;
+                
+                // CRITICAL: Mark this cell as EXTREMELY dangerous
+                learnedDanger[nx][ny] = params.deathPenalty;
+                
+                // Also penalize the action that LED here
+                // This is key - we learn that going in this direction from (x,y) is BAD
+                qTable[x][y][action] = params.deathPenalty;
+                
+                // Backpropagate danger to nearby cells
+                propagateDanger(nx, ny);
+                
+                // Log the death
+                addLog(`💀 Died at (${nx}, ${ny})`, 'death');
+                createExplosion(nx, ny, '#ff2244');
+                
+            } else if (cell === 2) {
+                // REACHED GOAL - WIN!
+                reward = 100;
+                done = true;
+                state.wins++;
+                
+                // Mark as very safe
+                learnedSafe[nx][ny] = 1;
+                
+                addLog(`🎉 Escaped! (${state.steps} steps)`, 'win');
+                createExplosion(nx, ny, '#22ff66');
+                
+            } else {
+                // Safe cell - small positive for progress toward goal
+                const oldDist = Math.abs(x - state.goal.x) + Math.abs(y - state.goal.y);
+                const newDist = Math.abs(nx - state.goal.x) + Math.abs(ny - state.goal.y);
+                
+                if (newDist < oldDist) {
+                    reward += 0.5; // Reward for getting closer
+                    learnedSafe[nx][ny] = Math.min(1, learnedSafe[nx][ny] + 0.1);
+                }
+            }
+
+            // Update position
+            state.agent = { x: nx, y: ny };
+            state.steps++;
+
+            // Timeout
+            if (state.steps >= state.maxSteps && !done) {
+                reward = -10;
+                done = true;
+                addLog(`⏰ Timeout at (${nx}, ${ny})`, 'death');
+            }
+
+            // Q-Learning Update
+            if (!done) {
+                const maxNextQ = Math.max(...qTable[nx][ny]);
+                const oldQ = qTable[x][y][action];
+                qTable[x][y][action] = oldQ + params.alpha * (reward + params.gamma * maxNextQ - oldQ);
+            } else {
+                // Terminal state - no future rewards
+                qTable[x][y][action] += params.alpha * (reward - qTable[x][y][action]);
+            }
+
+            // Episode end
+            if (done) {
+                state.episode++;
+                updateStats();
+                updateKnowledgeBar();
+                resetEpisode();
+            }
+        }
+
+        function propagateDanger(trapX, trapY) {
+            // When we discover a trap, propagate negative values to adjacent cells
+            // This teaches the agent that approaching this area is dangerous
+            const propagateStrength = params.deathPenalty * 0.3;
+            
+            ACTIONS.forEach((action, i) => {
+                const px = trapX - action.dx; // Cell that leads TO the trap
+                const py = trapY - action.dy;
+                
+                if (px >= 0 && px < CONFIG.gridSize && py >= 0 && py < CONFIG.gridSize) {
+                    // The action from (px, py) that leads to trap is BAD
+                    const oppositeAction = (i + 2) % 4; // Opposite direction
+                    qTable[px][py][i] = Math.min(qTable[px][py][i], propagateStrength);
+                    learnedDanger[px][py] = Math.min(learnedDanger[px][py], propagateStrength * 0.5);
+                }
+            });
+        }
+
+        // ============================================
+        // RENDERING
+        // ============================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function draw() {
+            const size = CONFIG.gridSize;
+            const cellSize = Math.floor(600 / size);
+            CONFIG.cellSize = cellSize;
+
+            ctx.fillStyle = '#0a0a10';
+            ctx.fillRect(0, 0, 600, 600);
+
+            const showDanger = document.getElementById('dangerToggle').checked;
+            const showSafe = document.getElementById('safeToggle').checked;
+            const showTraps = document.getElementById('revealToggle').checked;
+            const showArrows = document.getElementById('arrowToggle').checked;
+
+            // Draw grid
+            for (let x = 0; x < size; x++) {
+                for (let y = 0; y < size; y++) {
+                    const px = x * cellSize;
+                    const py = y * cellSize;
+
+                    // Base cell color
+                    ctx.fillStyle = '#1a1a24';
+                    ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+
+                    // Danger heatmap (what we've learned to avoid)
+                    if (showDanger && learnedDanger[x][y] < 0) {
+                        const intensity = Math.min(1, Math.abs(learnedDanger[x][y]) / 50);
+                        ctx.fillStyle = `rgba(255, 34, 68, ${intensity * 0.7})`;
+                        ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+                    }
+
+                    // Safe heatmap (what we've learned is safe)
+                    if (showSafe && learnedSafe[x][y] > 0) {
+                        const intensity = learnedSafe[x][y];
+                        ctx.fillStyle = `rgba(34, 255, 102, ${intensity * 0.4})`;
+                        ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+                    }
+                    
+                    // Show visited cells this episode (breadcrumb trail)
+                    if (state.visitedThisEpisode.has(`${x},${y}`) && !(x === state.agent.x && y === state.agent.y)) {
+                        ctx.fillStyle = 'rgba(0, 204, 255, 0.15)';
+                        ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+                        // Small dot to mark visited
+                        ctx.fillStyle = 'rgba(0, 204, 255, 0.4)';
+                        ctx.beginPath();
+                        ctx.arc(px + cellSize/2, py + cellSize/2, 3, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    // Discovered traps (skull marker)
+                    if (state.discovered[x][y] && state.grid[x][y] === 1) {
+                        ctx.fillStyle = 'rgba(255, 34, 68, 0.8)';
+                        ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+                        ctx.fillStyle = '#fff';
+                        ctx.font = `${cellSize * 0.5}px Arial`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('💀', px + cellSize/2, py + cellSize/2);
+                    }
+
+                    // Reveal hidden traps (debug mode)
+                    if (showTraps && state.grid[x][y] === 1 && !state.discovered[x][y]) {
+                        ctx.fillStyle = 'rgba(255, 100, 100, 0.3)';
+                        ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+                        ctx.strokeStyle = 'rgba(255, 100, 100, 0.5)';
+                        ctx.lineWidth = 2;
+                        ctx.setLineDash([4, 4]);
+                        ctx.strokeRect(px + 4, py + 4, cellSize - 8, cellSize - 8);
+                        ctx.setLineDash([]);
+                    }
+
+                    // Goal
+                    if (state.grid[x][y] === 2) {
+                        const gradient = ctx.createRadialGradient(
+                            px + cellSize/2, py + cellSize/2, 0,
+                            px + cellSize/2, py + cellSize/2, cellSize/2
+                        );
+                        gradient.addColorStop(0, '#44ff88');
+                        gradient.addColorStop(1, '#22aa44');
+                        ctx.fillStyle = gradient;
+                        ctx.fillRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
+                        
+                        ctx.fillStyle = '#fff';
+                        ctx.font = `${cellSize * 0.4}px Arial`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('🚪', px + cellSize/2, py + cellSize/2);
+                    }
+
+                    // Policy arrows
+                    if (showArrows && state.grid[x][y] !== 1 && state.grid[x][y] !== 2) {
+                        const q = qTable[x][y];
+                        const maxQ = Math.max(...q);
+                        if (maxQ !== 0) {
+                            const bestAction = q.indexOf(maxQ);
+                            ctx.fillStyle = maxQ > 0 ? 'rgba(100, 255, 150, 0.6)' : 'rgba(255, 100, 100, 0.6)';
+                            ctx.font = `${cellSize * 0.35}px Arial`;
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText(ACTIONS[bestAction].name, px + cellSize/2, py + cellSize/2);
+                        }
+                    }
+                }
+            }
+
+            // Grid lines
+            ctx.strokeStyle = '#2a2a34';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= size; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * cellSize, 0);
+                ctx.lineTo(i * cellSize, 600);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, i * cellSize);
+                ctx.lineTo(600, i * cellSize);
+                ctx.stroke();
+            }
+
+            // Agent
+            const ax = state.agent.x * cellSize + cellSize / 2;
+            const ay = state.agent.y * cellSize + cellSize / 2;
+            
+            // Agent glow
+            ctx.shadowColor = '#00ccff';
+            ctx.shadowBlur = 20;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(ax, ay, cellSize * 0.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Agent face
+            ctx.fillStyle = '#00ccff';
+            ctx.beginPath();
+            ctx.arc(ax - 4, ay - 3, 3, 0, Math.PI * 2);
+            ctx.arc(ax + 4, ay - 3, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Particles
+            drawParticles();
+
+            // Update HUD
+            document.getElementById('hudEpisode').textContent = state.episode;
+            document.getElementById('hudSteps').textContent = state.steps;
+        }
+
+        function drawParticles() {
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                ctx.fill();
+                
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.1; // Gravity
+                p.life -= 0.02;
+                
+                if (p.life <= 0) state.particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function createExplosion(gx, gy, color) {
+            if (state.turbo) return;
+            const px = gx * CONFIG.cellSize + CONFIG.cellSize / 2;
+            const py = gy * CONFIG.cellSize + CONFIG.cellSize / 2;
+            
+            for (let i = 0; i < 20; i++) {
+                const angle = (i / 20) * Math.PI * 2;
+                const speed = 2 + Math.random() * 4;
+                state.particles.push({
+                    x: px,
+                    y: py,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 1,
+                    color: color,
+                    size: 4 + Math.random() * 4
+                });
+            }
+        }
+
+        // ============================================
+        // UI UPDATES
+        // ============================================
+        function updateStats() {
+            document.getElementById('statEpisode').textContent = state.episode;
+            document.getElementById('statWins').textContent = state.wins;
+            document.getElementById('statDeaths').textContent = state.deaths;
+            
+            const total = state.wins + state.deaths;
+            const rate = total > 0 ? Math.round((state.wins / total) * 100) : 0;
+            document.getElementById('statRate').textContent = rate + '%';
+            
+            document.getElementById('statBacktracks').textContent = state.backtrackCount;
+            
+            // Path efficiency: optimal path length vs actual steps taken (for wins)
+            const optimalPath = (CONFIG.gridSize - 1) * 2; // Manhattan distance
+            const avgSteps = state.wins > 0 ? Math.round(state.steps / Math.max(1, state.wins)) : 0;
+            const efficiency = avgSteps > 0 ? Math.min(100, Math.round((optimalPath / avgSteps) * 100)) : 0;
+            document.getElementById('statEfficiency').textContent = efficiency + '%';
+        }
+
+        function updateKnowledgeBar() {
+            const size = CONFIG.gridSize;
+            let dangerCount = 0;
+            let safeCount = 0;
+            let totalCells = size * size;
+
+            for (let x = 0; x < size; x++) {
+                for (let y = 0; y < size; y++) {
+                    if (learnedDanger[x][y] < -10) dangerCount++;
+                    if (learnedSafe[x][y] > 0.3) safeCount++;
+                }
+            }
+
+            const dangerPercent = Math.round((dangerCount / totalCells) * 100);
+            const safePercent = Math.round((safeCount / totalCells) * 100);
+
+            document.getElementById('dangerPercent').textContent = dangerPercent + '%';
+            document.getElementById('safePercent').textContent = safePercent + '%';
+            document.getElementById('dangerBar').style.width = dangerPercent + '%';
+            document.getElementById('safeBar').style.width = safePercent + '%';
+        }
+
+        function addLog(message, type) {
+            state.deathLog.unshift({ message, type, episode: state.episode });
+            if (state.deathLog.length > 20) state.deathLog.pop();
+            
+            const logEl = document.getElementById('deathLog');
+            logEl.innerHTML = state.deathLog.map(entry => 
+                `<div class="log-entry ${entry.type}">#${entry.episode}: ${entry.message}</div>`
+            ).join('');
+        }
+
+        function showNotification(message, type) {
+            const notif = document.getElementById('notification');
+            notif.textContent = message;
+            notif.className = `notification ${type}`;
+            setTimeout(() => notif.classList.add('show'), 10);
+            setTimeout(() => notif.classList.remove('show'), 2000);
+        }
+
+        // ============================================
+        // GAME LOOP
+        // ============================================
+        let lastTime = 0;
+        let frameCount = 0;
+
+        function gameLoop(timestamp) {
+            if (state.turbo && state.running) {
+                for (let i = 0; i < 100; i++) step();
+                frameCount++;
+                if (frameCount % 3 === 0) {
+                    draw();
+                    updateKnowledgeBar();
+                }
+            } else if (state.running) {
+                const interval = 1000 / (state.speed * 3);
+                if (timestamp - lastTime > interval) {
+                    step();
+                    draw();
+                    lastTime = timestamp;
+                }
+            } else {
+                draw();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ============================================
+        // EVENT HANDLERS
+        // ============================================
+        function toggleSection(header) {
+            header.classList.toggle('collapsed');
+            header.nextElementSibling.classList.toggle('collapsed');
+        }
+
+        function togglePlay() {
+            state.running = !state.running;
+            const btn = document.getElementById('btnPlay');
+            btn.innerHTML = state.running ? '⏸ Pause' : '▶ Resume';
+            btn.className = state.running ? 'primary' : '';
+        }
+
+        function stepSim() {
+            state.running = false;
+            document.getElementById('btnPlay').innerHTML = '▶ Resume';
+            document.getElementById('btnPlay').className = '';
+            step();
+            draw();
+        }
+
+        // Sliders
+        document.getElementById('speedSlider').addEventListener('input', (e) => {
+            state.speed = parseInt(e.target.value);
+            document.getElementById('speedVal').textContent = state.speed + 'x';
+        });
+
+        document.getElementById('epsilonSlider').addEventListener('input', (e) => {
+            params.epsilon = parseInt(e.target.value) / 100;
+            document.getElementById('epsilonVal').textContent = Math.round(params.epsilon * 100) + '%';
+        });
+
+        document.getElementById('alphaSlider').addEventListener('input', (e) => {
+            params.alpha = parseInt(e.target.value) / 100;
+            document.getElementById('alphaVal').textContent = params.alpha.toFixed(2);
+        });
+
+        document.getElementById('gammaSlider').addEventListener('input', (e) => {
+            params.gamma = parseInt(e.target.value) / 100;
+            document.getElementById('gammaVal').textContent = params.gamma.toFixed(2);
+        });
+
+        document.getElementById('deathPenaltySlider').addEventListener('input', (e) => {
+            params.deathPenalty = -parseInt(e.target.value);
+            document.getElementById('deathPenaltyVal').textContent = params.deathPenalty;
+        });
+
+        document.getElementById('gridSizeSlider').addEventListener('input', (e) => {
+            CONFIG.gridSize = parseInt(e.target.value);
+            document.getElementById('gridSizeVal').textContent = CONFIG.gridSize + 'x' + CONFIG.gridSize;
+        });
+
+        document.getElementById('trapDensitySlider').addEventListener('input', (e) => {
+            CONFIG.trapDensity = parseInt(e.target.value) / 100;
+            document.getElementById('trapDensityVal').textContent = Math.round(CONFIG.trapDensity * 100) + '%';
+        });
+
+        document.getElementById('turboToggle').addEventListener('change', (e) => {
+            state.turbo = e.target.checked;
+        });
+
+        // Keyboard
+        document.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT') return;
+
+            switch(e.key.toLowerCase()) {
+                case ' ':
+                    e.preventDefault();
+                    togglePlay();
+                    break;
+                case 'r':
+                    resetEpisode();
+                    break;
+                case 'n':
+                    generateNewMap();
+                    break;
+                case 'arrowup':
+                    e.preventDefault();
+                    state.manualControl = true;
+                    state.lastAction = 0;
+                    step();
+                    draw();
+                    break;
+                case 'arrowright':
+                    e.preventDefault();
+                    state.manualControl = true;
+                    state.lastAction = 1;
+                    step();
+                    draw();
+                    break;
+                case 'arrowdown':
+                    e.preventDefault();
+                    state.manualControl = true;
+                    state.lastAction = 2;
+                    step();
+                    draw();
+                    break;
+                case 'arrowleft':
+                    e.preventDefault();
+                    state.manualControl = true;
+                    state.lastAction = 3;
+                    step();
+                    draw();
+                    break;
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (['arrowup', 'arrowright', 'arrowdown', 'arrowleft'].includes(e.key.toLowerCase())) {
+                state.manualControl = false;
+            }
+        });
+
+        // Initialize
+        init();
+    </script>
+</body>
+</html>

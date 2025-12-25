@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Visualizing the Math: Gradient Descent</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --accent: #38bdf8;
+            --error: #f43f5e;
+            --text: #e2e8f0;
+        }
+        body {
+            font-family: 'Segoe UI', monospace;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        /* HEADER */
+        header { text-align: center; padding: 20px; }
+        h1 { margin: 0; color: var(--accent); letter-spacing: 1px; }
+        p { margin: 5px 0 0 0; color: #94a3b8; font-size: 0.9rem; }
+
+        /* LAYOUT */
+        .container {
+            display: flex;
+            gap: 20px;
+            padding: 10px;
+            align-items: flex-start;
+        }
+        
+        .canvas-card {
+            background: var(--panel);
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            text-align: center;
+            position: relative;
+        }
+        
+        canvas {
+            background: #000;
+            border-radius: 4px;
+            cursor: crosshair;
+            display: block;
+        }
+
+        .label {
+            position: absolute;
+            background: rgba(0,0,0,0.7);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            pointer-events: none;
+        }
+
+        /* CONTROLS */
+        .controls {
+            width: 300px;
+            background: var(--panel);
+            padding: 20px;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .math-box {
+            background: #0f172a;
+            border-left: 3px solid var(--accent);
+            padding: 10px;
+            font-size: 0.85rem;
+            color: #94a3b8;
+        }
+        .math-val { color: #fff; font-weight: bold; }
+        .math-bad { color: var(--error); }
+
+        input[type="range"] { width: 100%; margin: 5px 0; accent-color: var(--accent); }
+        
+        button {
+            padding: 12px;
+            background: var(--accent);
+            color: #000;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        button:hover { filter: brightness(1.1); }
+        button.secondary { background: #334155; color: #fff; }
+    </style>
+</head>
+<body>
+
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <ul class="nav-links">
+            <li><a href="index.html">← Back to Home</a></li>
+            <li><a href="NN%20visualiser.html">NN Visualizer</a></li>
+            <li><a href="polyreg.html">Bias-Variance</a></li>
+            <li><a href="compre.html">Neural Symphony</a></li>
+        </ul>
+    </nav>
+
+    <header style="margin-top: 50px;">
+        <h1>Gradient Descent Explorer</h1>
+        <p>Visualizing the "Valley of Error" | Manual vs. Automatic Descent</p>
+    </header>
+
+    <div class="container">
+        
+        <div class="canvas-card">
+            <div style="margin-bottom:5px; color:#94a3b8; font-size:0.9rem;">1. Data & Model</div>
+            <canvas id="dataCanvas" width="400" height="400"></canvas>
+            <div class="label" style="bottom:20px; right:20px; color:var(--accent)">y = mx + b</div>
+        </div>
+
+        <div class="canvas-card">
+            <div style="margin-bottom:5px; color:#94a3b8; font-size:0.9rem;">2. The Cost Landscape (Loss)</div>
+            <canvas id="costCanvas" width="400" height="400"></canvas>
+            <div class="label" style="top:20px; left:20px;">Y-Axis: Slope (m)</div>
+            <div class="label" style="bottom:20px; right:20px;">X-Axis: Intercept (b)</div>
+        </div>
+
+        <div class="controls">
+            
+            <div class="math-box">
+                <div>Current Error (MSE):</div>
+                <div class="math-val math-bad" id="dispCost" style="font-size: 1.2rem;">0.00</div>
+            </div>
+
+            <div class="math-box">
+                <div>Equation: <span style="color:var(--accent)">y = mx + b</span></div>
+                <div style="margin-top:5px;">
+                    m (Slope): <span id="dispM" class="math-val">0.00</span><br>
+                    b (Intercept): <span id="dispB" class="math-val">0.00</span>
+                </div>
+            </div>
+
+            <div>
+                <label>Manual Slope (m)</label>
+                <input type="range" id="sliderM" min="-2" max="2" step="0.01" oninput="updateFromSliders()">
+                
+                <label>Manual Intercept (b)</label>
+                <input type="range" id="sliderB" min="-1" max="1" step="0.01" oninput="updateFromSliders()">
+            </div>
+
+            <button onclick="toggleDescent()" id="btnRun">📉 Run Gradient Descent</button>
+            <button class="secondary" onclick="resetData()">🗑️ Clear Points</button>
+        </div>
+    </div>
+
+<script>
+/**
+ * --- CONFIG ---
+ */
+const dataCanvas = document.getElementById('dataCanvas');
+const dataCtx = dataCanvas.getContext('2d');
+const costCanvas = document.getElementById('costCanvas');
+const costCtx = costCanvas.getContext('2d');
+
+let points = [];
+
+// Model Parameters
+let m = 0; // Slope
+let b = 0; // Intercept
+let learningRate = 0.05;
+let isRunning = false;
+
+// Visualization Ranges for Cost Map
+const rangeM = { min: -2, max: 2 };
+const rangeB = { min: -1, max: 1 };
+
+// Precomputed Cost Map Image
+let costMapImg = null; 
+let costMapDirty = true; // Needs redraw?
+
+// Init with some dummy data
+points.push({x: 0.2, y: 0.2});
+points.push({x: 0.4, y: 0.5});
+points.push({x: 0.6, y: 0.55});
+points.push({x: 0.8, y: 0.9});
+
+/**
+ * --- INTERACTION ---
+ */
+dataCanvas.addEventListener('mousedown', e => {
+    const rect = dataCanvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / dataCanvas.width;
+    const y = 1 - ((e.clientY - rect.top) / dataCanvas.height); // Flip Y
+    points.push({x, y});
+    costMapDirty = true; // New data means the cost landscape changed shape!
+    render();
+});
+
+function updateFromSliders() {
+    stopDescent();
+    m = parseFloat(document.getElementById('sliderM').value);
+    b = parseFloat(document.getElementById('sliderB').value);
+    render();
+}
+
+function syncSliders() {
+    document.getElementById('sliderM').value = m;
+    document.getElementById('sliderB').value = b;
+    document.getElementById('dispM').innerText = m.toFixed(3);
+    document.getElementById('dispB').innerText = b.toFixed(3);
+}
+
+function resetData() {
+    points = [];
+    stopDescent();
+    m = 0; b = 0;
+    costMapDirty = true;
+    render();
+}
+
+/**
+ * --- MATH CORE ---
+ */
+
+// 1. Prediction: y = mx + b
+function predict(x) { return m * x + b; }
+
+// 2. Cost Function (Mean Squared Error)
+// How "bad" is the line for a specific m and b?
+function calculateCost(testM, testB) {
+    let totalError = 0;
+    for (let p of points) {
+        let guess = testM * p.x + testB;
+        let error = p.y - guess;
+        totalError += error * error;
+    }
+    return points.length > 0 ? totalError / points.length : 0;
+}
+
+// 3. Gradients (The "Push")
+// Returns [dJ/dm, dJ/db]
+function calculateGradients() {
+    let dm = 0;
+    let db = 0;
+    let n = points.length;
+    
+    for (let p of points) {
+        let x = p.x;
+        let y = p.y;
+        let guess = m * x + b;
+        let error = guess - y;
+        
+        // Derivative of MSE with respect to m: 2/n * sum(error * x)
+        dm += error * x;
+        // Derivative of MSE with respect to b: 2/n * sum(error)
+        db += error;
+    }
+    
+    // Scaling factor 2 is often omitted in learning rate, but let's keep it simple
+    return { dm: (2/n) * dm, db: (2/n) * db };
+}
+
+/**
+ * --- ANIMATION LOOP ---
+ */
+function toggleDescent() {
+    if (isRunning) stopDescent();
+    else startDescent();
+}
+
+function startDescent() {
+    if(points.length === 0) return;
+    isRunning = true;
+    document.getElementById('btnRun').innerText = "⏸ Pause Descent";
+    document.getElementById('btnRun').style.background = "#f43f5e";
+    loop();
+}
+
+function stopDescent() {
+    isRunning = false;
+    document.getElementById('btnRun').innerText = "📉 Run Gradient Descent";
+    document.getElementById('btnRun').style.background = "#38bdf8";
+}
+
+function loop() {
+    if (!isRunning) return;
+
+    let grads = calculateGradients();
+    
+    // Update Parameters (The Learning Step)
+    m = m - learningRate * grads.dm;
+    b = b - learningRate * grads.db;
+    
+    render();
+    
+    // Check for convergence (stop if gradients are tiny)
+    if (Math.abs(grads.dm) < 0.001 && Math.abs(grads.db) < 0.001) {
+        // stopDescent(); // Optional: Auto-stop
+    }
+    
+    requestAnimationFrame(loop);
+}
+
+/**
+ * --- RENDERING ---
+ */
+function render() {
+    drawDataSpace();
+    drawCostSpace();
+    syncSliders();
+}
+
+// 1. DRAW LEFT CANVAS (Points & Line)
+function drawDataSpace() {
+    const w = dataCanvas.width;
+    const h = dataCanvas.height;
+    dataCtx.clearRect(0, 0, w, h);
+
+    // Grid
+    dataCtx.strokeStyle = '#333';
+    dataCtx.lineWidth = 1;
+    dataCtx.beginPath();
+    // X Axis
+    dataCtx.moveTo(0, h); dataCtx.lineTo(w, h);
+    // Y Axis
+    dataCtx.moveTo(0, 0); dataCtx.lineTo(0, h);
+    dataCtx.stroke();
+
+    // Points
+    for (let p of points) {
+        let px = p.x * w;
+        let py = (1 - p.y) * h;
+        
+        // Draw Residual (The Red Error Bar)
+        let guess = predict(p.x);
+        let gy = (1 - guess) * h;
+        
+        dataCtx.beginPath();
+        dataCtx.moveTo(px, py);
+        dataCtx.lineTo(px, gy);
+        dataCtx.strokeStyle = '#f43f5e'; // Red error line
+        dataCtx.lineWidth = 2;
+        dataCtx.stroke();
+
+        // Draw Point
+        dataCtx.beginPath();
+        dataCtx.arc(px, py, 6, 0, Math.PI*2);
+        dataCtx.fillStyle = '#fff';
+        dataCtx.fill();
+    }
+
+    // Regression Line
+    dataCtx.beginPath();
+    let y1 = predict(0);
+    let y2 = predict(1);
+    dataCtx.moveTo(0, (1 - y1) * h);
+    dataCtx.lineTo(w, (1 - y2) * h);
+    dataCtx.strokeStyle = '#38bdf8'; // Blue model line
+    dataCtx.lineWidth = 3;
+    dataCtx.stroke();
+}
+
+// 2. DRAW RIGHT CANVAS (Cost Heatmap)
+function drawCostSpace() {
+    const w = costCanvas.width;
+    const h = costCanvas.height;
+
+    // Generate Heatmap only if data changed
+    if (costMapDirty && points.length > 0) {
+        let imgData = costCtx.createImageData(w, h);
+        let data = imgData.data;
+        let maxCost = 0;
+        let minCost = Infinity;
+        
+        // Low Res Calculation for performance
+        let res = 4; // Compute every 4th pixel
+        
+        // First pass: Find min/max for normalization coloring
+        // We will sample a grid to guess range
+        for(let i=0; i<w; i+=10) {
+            for(let j=0; j<h; j+=10) {
+                // Map pixels to m/b values
+                let mb = pixelToMB(i, j, w, h);
+                let c = calculateCost(mb.m, mb.b);
+                if(c > maxCost) maxCost = c;
+                if(c < minCost) minCost = c;
+            }
+        }
+        
+        // Limit maxCost for visuals (outliers shouldn't wash out the map)
+        maxCost = Math.min(maxCost, 1.0); 
+
+        // Draw Heatmap
+        for (let j = 0; j < h; j+=res) {
+            for (let i = 0; i < w; i+=res) {
+                let mb = pixelToMB(i, j, w, h);
+                let c = calculateCost(mb.m, mb.b);
+                
+                // Color Logic (Blue = Low Error, Red = High)
+                let intensity = (c - minCost) / (maxCost - minCost);
+                intensity = Math.max(0, Math.min(1, intensity));
+                
+                // RGB Interpolation
+                // Low (0) -> #0f172a (Dark Blue)
+                // Mid (0.5) -> #38bdf8 (Cyan)
+                // High (1) -> #f43f5e (Red)
+                
+                let r, g, b;
+                if(intensity < 0.5) {
+                    let t = intensity * 2;
+                    r = 15 + t * (56 - 15);
+                    g = 23 + t * (189 - 23);
+                    b = 42 + t * (248 - 42);
+                } else {
+                    let t = (intensity - 0.5) * 2;
+                    r = 56 + t * (244 - 56);
+                    g = 189 + t * (63 - 189);
+                    b = 248 + t * (94 - 248);
+                }
+
+                // Fill block
+                for(let dy=0; dy<res; dy++) {
+                    for(let dx=0; dx<res; dx++) {
+                        let idx = ((j+dy)*w + (i+dx)) * 4;
+                        data[idx] = r;
+                        data[idx+1] = g;
+                        data[idx+2] = b;
+                        data[idx+3] = 255;
+                    }
+                }
+            }
+        }
+        
+        // Put image to temp canvas to save it
+        let tempCanvas = document.createElement('canvas');
+        tempCanvas.width = w; tempCanvas.height = h;
+        tempCanvas.getContext('2d').putImageData(imgData, 0, 0);
+        costMapImg = tempCanvas;
+        costMapDirty = false;
+    }
+
+    // Draw Cached Heatmap
+    if (costMapImg) {
+        costCtx.drawImage(costMapImg, 0, 0);
+    } else {
+        costCtx.clearRect(0, 0, w, h); // Blank if no points
+    }
+
+    // Draw Current Position (The White Dot)
+    let pos = mbToPixel(m, b, w, h);
+    
+    // Draw Gradient Arrow (Visualizing the derivative)
+    if (points.length > 0) {
+        let grads = calculateGradients();
+        // Scale arrow for visibility
+        let arrowScale = 50; 
+        
+        costCtx.beginPath();
+        costCtx.moveTo(pos.x, pos.y);
+        // Note: Gradient points UPHILL, so we draw opposite for "Descent"
+        let arrowX = pos.x - grads.db * arrowScale;
+        let arrowY = pos.y + grads.dm * arrowScale; // + because Y is flipped in pixel coords
+        
+        costCtx.lineTo(arrowX, arrowY);
+        costCtx.strokeStyle = '#fff';
+        costCtx.lineWidth = 2;
+        costCtx.setLineDash([2, 2]);
+        costCtx.stroke();
+        costCtx.setLineDash([]);
+    }
+
+    // The Ball
+    costCtx.beginPath();
+    costCtx.arc(pos.x, pos.y, 8, 0, Math.PI*2);
+    costCtx.fillStyle = '#fff';
+    costCtx.shadowColor = '#000';
+    costCtx.shadowBlur = 10;
+    costCtx.fill();
+    
+    // Current Cost Text
+    let currentCost = calculateCost(m, b);
+    document.getElementById('dispCost').innerText = currentCost.toFixed(4);
+}
+
+// Helpers for coordinate mapping
+function pixelToMB(x, y, w, h) {
+    // X pixels -> b (intercept)
+    let bRange = rangeB.max - rangeB.min;
+    let bVal = rangeB.min + (x / w) * bRange;
+    
+    // Y pixels -> m (slope)
+    // Canvas Y is top-down (0 at top), Graph Y is bottom-up
+    let mRange = rangeM.max - rangeM.min;
+    let mVal = rangeM.max - (y / h) * mRange;
+    
+    return { m: mVal, b: bVal };
+}
+
+function mbToPixel(mVal, bVal, w, h) {
+    let bRange = rangeB.max - rangeB.min;
+    let x = ((bVal - rangeB.min) / bRange) * w;
+    
+    let mRange = rangeM.max - rangeM.min;
+    let y = ((rangeM.max - mVal) / mRange) * h;
+    
+    return { x: x, y: y };
+}
+
+// Initial Draw
+costMapDirty = true;
+render();
+
+</script>
+</body>
+</html>

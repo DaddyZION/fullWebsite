@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Neural Net V3: The ADAM Optimizer</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: #0b0b0b;
+            color: #ccc;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { margin: 0; color: #00d4ff; letter-spacing: 1px; }
+        .subtitle { color: #666; font-size: 0.85rem; margin-bottom: 20px; }
+
+        .container {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+
+        .canvas-wrap {
+            position: relative;
+            box-shadow: 0 0 40px rgba(0, 212, 255, 0.15);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        canvas { background: #000; display: block; cursor: crosshair; }
+
+        .controls { width: 260px; display: flex; flex-direction: column; gap: 10px; }
+        .panel { background: #1a1a1a; padding: 15px; border-radius: 6px; border: 1px solid #333; }
+        
+        button {
+            width: 100%; padding: 10px; background: #333; border: 1px solid #555; 
+            color: #fff; border-radius: 4px; cursor: pointer; margin-bottom: 5px;
+            transition: 0.1s; font-weight: bold;
+        }
+        button:hover { background: #444; border-color: #888; }
+        button.active { background: #00d4ff; color: #000; border-color: #00d4ff; }
+
+        input[type="range"] { width: 100%; margin: 10px 0; }
+        .stat-row { display: flex; justify-content: space-between; font-size: 0.8rem; color: #888; margin-bottom: 4px; }
+        .val { color: #fff; font-family: monospace; }
+    </style>
+</head>
+<body>
+
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <ul class="nav-links">
+            <li><a href="index.html">← Back to Home</a></li>
+            <li><a href="compre.html">Neural Symphony</a></li>
+            <li><a href="imag.html">Teach-a-Bot</a></li>
+            <li><a href="gradient.html">Gradient Descent</a></li>
+        </ul>
+    </nav>
+
+    <div style="padding-top: 60px;">
+    <h1>Neural Net V3: ADAM</h1>
+    <div class="subtitle">Using Adam Optimizer & Tanh for complex non-linear curves</div>
+
+    <div class="container">
+        <div class="canvas-wrap">
+            <canvas id="canvas" width="500" height="500"></canvas>
+        </div>
+
+        <div class="controls">
+            <div class="panel">
+                <div class="stat-row"><span>Epochs:</span> <span id="ep" class="val">0</span></div>
+                <div class="stat-row"><span>Loss:</span> <span id="ls" class="val" style="color:#ff5555">0.0000</span></div>
+                <hr style="border:0; border-top:1px solid #333; margin:10px 0;">
+                <label style="font-size:0.8rem;">Training Speed (Steps/Frame)</label>
+                <input type="range" id="speedSlider" min="1" max="100" value="20">
+            </div>
+
+            <div class="panel">
+                <button onclick="loadSpiral()" class="active">🌀 Load Spiral (Hard)</button>
+                <button onclick="loadU()">🧲 Load U-Shapes (Medium)</button>
+                <button onclick="loadXOR()">❎ Load XOR (Easy)</button>
+                <button onclick="clearData()" style="color:#ff5555">🗑️ Clear Data</button>
+            </div>
+            
+            <div class="panel">
+                <button onclick="resetNet()">⚡ Reset Network</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+/* * --- MATRIX MATH LIBRARY --- 
+ * Essential linear algebra for the network
+ */
+class Matrix {
+    constructor(rows, cols) {
+        this.rows = rows;
+        this.cols = cols;
+        this.data = Array(rows).fill().map(() => Array(cols).fill(0));
+    }
+    static fromArray(arr) { return new Matrix(arr.length, 1).map((_, i) => arr[i]); }
+    toArray() { return this.data.flat(); }
+    
+    // Fill with random Gaussian numbers (Box-Muller transform)
+    randomize() { 
+        return this.map(() => {
+            let u = 0, v = 0;
+            while(u === 0) u = Math.random();
+            while(v === 0) v = Math.random();
+            return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v) * 0.5; // Std dev 0.5
+        }); 
+    }
+    
+    // Standard matrix multiplication
+    static multiply(a, b) {
+        let result = new Matrix(a.rows, b.cols);
+        for(let i=0; i<a.rows; i++)
+            for(let j=0; j<b.cols; j++)
+                for(let k=0; k<a.cols; k++) result.data[i][j] += a.data[i][k] * b.data[k][j];
+        return result;
+    }
+    
+    // Element-wise operations
+    multiply(n) { if(n instanceof Matrix) this.map((v, i, j) => v * n.data[i][j]); else this.map(v => v * n); }
+    add(n) { if(n instanceof Matrix) this.map((v, i, j) => v + n.data[i][j]); else this.map(v => v + n); }
+    map(func) { this.data = this.data.map((r, i) => r.map((v, j) => func(v, i, j))); return this; }
+    static map(m, func) { return new Matrix(m.rows, m.cols).map((_, i, j) => func(m.data[i][j], i, j)); }
+    static transpose(m) { return new Matrix(m.cols, m.rows).map((_, i, j) => m.data[j][i]); }
+    static subtract(a, b) { return new Matrix(a.rows, a.cols).map((_, i, j) => a.data[i][j] - b.data[i][j]); }
+}
+
+/* * --- THE BRAIN: ADAM OPTIMIZER NETWORK --- 
+ */
+class AdamNetwork {
+    constructor(layers) {
+        this.layers = layers;
+        this.weights = [];
+        this.biases = [];
+        
+        // Adam Parameters
+        this.m_w = []; // 1st moment vector for weights
+        this.v_w = []; // 2nd moment vector for weights
+        this.m_b = []; // 1st moment for biases
+        this.v_b = []; // 2nd moment for biases
+        
+        this.beta1 = 0.9;
+        this.beta2 = 0.999;
+        this.epsilon = 1e-8;
+        this.learningRate = 0.01;
+        this.t = 0; // Time step
+
+        for (let i = 0; i < layers.length - 1; i++) {
+            let r = layers[i+1], c = layers[i];
+            
+            // Weights & Biases
+            this.weights.push(new Matrix(r, c).randomize());
+            this.biases.push(new Matrix(r, 1).randomize());
+            
+            // Adam Memory (Initialize with Zeros)
+            this.m_w.push(new Matrix(r, c));
+            this.v_w.push(new Matrix(r, c));
+            this.m_b.push(new Matrix(r, 1));
+            this.v_b.push(new Matrix(r, 1));
+        }
+    }
+
+    feedForward(inputArray) {
+        let curr = Matrix.fromArray(inputArray);
+        this.layerOuts = [curr];
+        for (let i = 0; i < this.weights.length; i++) {
+            curr = Matrix.multiply(this.weights[i], curr);
+            curr.add(this.biases[i]);
+            // Tanh for hidden, Sigmoid for output
+            curr.map(i === this.weights.length - 1 ? sigmoid : Math.tanh);
+            this.layerOuts.push(curr);
+        }
+        return curr.toArray();
+    }
+
+    train(inputArray, targetArray) {
+        this.t++;
+        let final = this.feedForward(inputArray);
+        
+        // Errors
+        let targets = Matrix.fromArray(targetArray);
+        let outputs = Matrix.fromArray(final);
+        let errors = Matrix.subtract(targets, outputs);
+        
+        // Backprop
+        for (let i = this.weights.length - 1; i >= 0; i--) {
+            let currOut = this.layerOuts[i+1];
+            let prevOut = this.layerOuts[i];
+            
+            // Gradients
+            // Derivative of Tanh is (1 - y^2)
+            // Derivative of Sigmoid is y * (1 - y)
+            let grads = Matrix.map(currOut, i === this.weights.length - 1 ? dsigmoid : dtanh);
+            grads.multiply(errors);
+
+            // Weight Gradients = Gradients * Input_Transpose
+            let prevT = Matrix.transpose(prevOut);
+            let weightGrads = Matrix.multiply(grads, prevT);
+            
+            // --- ADAM UPDATE STEP ---
+            // Update Biases
+            this.adamUpdate(this.biases[i], this.m_b[i], this.v_b[i], grads);
+            // Update Weights
+            this.adamUpdate(this.weights[i], this.m_w[i], this.v_w[i], weightGrads);
+
+            // Propagate error backwards
+            let wT = Matrix.transpose(this.weights[i]);
+            errors = Matrix.multiply(wT, errors);
+        }
+        return Math.abs(targetArray[0] - final[0]);
+    }
+
+    // The Magic Formula
+    adamUpdate(param, m, v, grad) {
+        // m = beta1 * m + (1 - beta1) * g
+        m.map((val, r, c) => this.beta1 * val + (1 - this.beta1) * grad.data[r][c]);
+        
+        // v = beta2 * v + (1 - beta2) * g^2
+        v.map((val, r, c) => this.beta2 * val + (1 - this.beta2) * (grad.data[r][c] ** 2));
+        
+        // Bias Correction
+        let correction1 = 1 - Math.pow(this.beta1, this.t);
+        let correction2 = 1 - Math.pow(this.beta2, this.t);
+
+        // param += learning_rate * (m_hat / (sqrt(v_hat) + epsilon))
+        param.map((val, r, c) => {
+            let mHat = m.data[r][c] / correction1;
+            let vHat = v.data[r][c] / correction2;
+            return val + this.learningRate * (mHat / (Math.sqrt(vHat) + this.epsilon));
+        });
+    }
+}
+
+// Math Helpers
+function sigmoid(x) { return 1 / (1 + Math.exp(-x)); }
+function dsigmoid(y) { return y * (1 - y); }
+function dtanh(y) { return 1 - (y * y); } // Derivative of tanh where y = tanh(x)
+
+/* --- APP CONTROLLER --- */
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const slider = document.getElementById('speedSlider');
+let nn, points = [], epoch = 0, isDrawing=false, drawLabel=1;
+
+function resetNet() {
+    // 2 Inputs -> 16 Hidden -> 16 Hidden -> 1 Output
+    // Tanh activation handles 16 neurons beautifully
+    nn = new AdamNetwork([2, 16, 16, 1]);
+    epoch = 0;
+}
+
+function loadSpiral() {
+    points = []; resetNet();
+    for(let i=0; i<350; i++) {
+        let r = i/350 * 0.45; 
+        let t = 1.75 * i/350 * 2*Math.PI + (Math.PI/2);
+        // Arm 1 (Blue)
+        points.push({x: 0.5+r*Math.cos(t), y: 0.5+r*Math.sin(t), l: 1});
+        // Arm 2 (Orange) - Rotated
+        points.push({x: 0.5+r*Math.cos(t+Math.PI), y: 0.5+r*Math.sin(t+Math.PI), l: 0});
+    }
+}
+
+function loadU() {
+    points = []; resetNet();
+    for(let i=0; i<60; i++) {
+        let x = 0.2 + (i/60)*0.6;
+        let y1 = 0.7 - Math.sin(i/60 * Math.PI)*0.3; // Blue
+        points.push({x:x, y:y1, l:1});
+        let y2 = 0.3 + Math.sin(i/60 * Math.PI)*0.3; // Orange
+        points.push({x:x, y:y2, l:0});
+    }
+}
+
+function loadXOR() {
+    points = [
+        {x:0.2,y:0.2,l:0},{x:0.8,y:0.8,l:0},
+        {x:0.2,y:0.8,l:1},{x:0.8,y:0.2,l:1}
+    ];
+    resetNet();
+}
+
+function clearData() { points=[]; resetNet(); }
+
+// Drawing Interactions
+canvas.addEventListener('mousedown', e=>{ isDrawing=true; drawLabel=e.button===2?0:1; addPt(e); });
+canvas.addEventListener('mousemove', e=>{ if(isDrawing) addPt(e); });
+canvas.addEventListener('mouseup', ()=>isDrawing=false);
+canvas.addEventListener('contextmenu', e=>e.preventDefault());
+function addPt(e) {
+    let r = canvas.getBoundingClientRect();
+    points.push({
+        x: (e.clientX - r.left)/500,
+        y: (e.clientY - r.top)/500,
+        l: drawLabel
+    });
+}
+
+function draw() {
+    // 1. Draw Background Heatmap (Low Res for speed)
+    let res = 8;
+    for(let i=0; i<500; i+=res) {
+        for(let j=0; j<500; j+=res) {
+            let out = nn.feedForward([i/500, j/500])[0];
+            let c = out * 255;
+            // Orange (0) to Blue (1) Gradient
+            ctx.fillStyle = `rgb(${255-c}, ${100+c/2}, ${c})`; 
+            ctx.fillRect(i, j, res, res);
+        }
+    }
+    
+    // 2. Draw Points
+    for(let p of points) {
+        ctx.beginPath();
+        ctx.arc(p.x*500, p.y*500, 5, 0, Math.PI*2);
+        ctx.fillStyle = p.l===1 ? '#0ff' : '#f50';
+        ctx.strokeStyle = '#fff'; ctx.lineWidth=1;
+        ctx.fill(); ctx.stroke();
+    }
+}
+
+function loop() {
+    if(points.length > 0) {
+        let loss = 0;
+        let speed = parseInt(slider.value);
+        for(let k=0; k<speed; k++) {
+            let p = points[Math.floor(Math.random()*points.length)];
+            loss += nn.train([p.x, p.y], [p.l]);
+        }
+        epoch += speed;
+        document.getElementById('ls').innerText = (loss/speed).toFixed(4);
+        document.getElementById('ep').innerText = epoch;
+    }
+    draw();
+    requestAnimationFrame(loop);
+}
+
+// Start
+loadSpiral();
+loop();
+
+</script>
+</div>
+</body>
+</html>

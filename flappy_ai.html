@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flappy AI: Zero to Hero</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+            --bg: #050505;
+            --panel: #111;
+            --border: #333;
+            --accent: #00ff88;
+            --fail: #ff0055;
+            --text: #eee;
+            --font-mono: 'Courier New', monospace;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 340px;
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+            box-shadow: 5px 0 20px rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.4rem;
+            color: var(--accent);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            text-shadow: 0 0 10px rgba(0, 255, 136, 0.4);
+        }
+
+        .section-title {
+            font-size: 0.75rem;
+            color: #666;
+            text-transform: uppercase;
+            border-bottom: 1px solid #222;
+            margin-bottom: 10px;
+            padding-bottom: 5px;
+            letter-spacing: 1px;
+        }
+
+        .btn-group { display: flex; gap: 5px; }
+        button {
+            flex: 1;
+            padding: 12px;
+            background: #222;
+            color: #888;
+            border: 1px solid #333;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.8rem;
+            transition: 0.2s;
+        }
+        button:hover { background: #333; color: #fff; }
+        button.active { background: var(--accent); color: #000; border-color: var(--accent); box-shadow: 0 0 10px rgba(0, 255, 136, 0.3); }
+        button.danger { color: var(--fail); border-color: #522; }
+        button.danger:hover { background: var(--fail); color: #fff; }
+
+        .slider-container { margin-bottom: 15px; }
+        .slider-label { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 5px; color: #aaa; }
+        input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+        .stage {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, #0a0a0a 0%, #000 100%);
+        }
+
+        .game-frame {
+            position: relative;
+            padding: 10px;
+            background: #111;
+            border: 2px solid #333;
+            border-radius: 8px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        canvas { background: #000; display: block; }
+
+        .overlay-score {
+            position: absolute;
+            top: 18px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            font-family: var(--font-mono);
+            font-size: 4rem;
+            font-weight: 900;
+            opacity: 0.18;
+            pointer-events: none;
+        }
+
+        .hud-panel {
+            display: flex;
+            gap: 20px;
+            width: 800px;
+            margin-top: 20px;
+        }
+
+        .hud-card {
+            flex: 1;
+            background: #080808;
+            border: 1px solid #222;
+            padding: 15px;
+            border-radius: 6px;
+        }
+
+        .bar-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 5px;
+            font-size: 0.8rem;
+            font-family: var(--font-mono);
+        }
+
+        .bar-track { flex: 1; height: 6px; background: #222; border-radius: 3px; overflow: hidden; }
+        .bar-fill { height: 100%; width: 50%; transition: width 0.1s; }
+
+        .brain-grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 2px;
+            margin-top: 10px;
+        }
+        .brain-cell {
+            width: 100%;
+            aspect-ratio: 1;
+            background: #111;
+            border-radius: 1px;
+            transition: background 0.1s;
+        }
+
+        .warp-box {
+            background: #0f1f15;
+            border: 1px solid #1a3d2e;
+            padding: 15px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .switch { position: relative; display: inline-block; width: 50px; height: 24px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .toggle { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #333; transition: .4s; border-radius: 34px; }
+        .toggle:before { position: absolute; content: ""; height: 16px; width: 16px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .toggle { background-color: var(--accent); }
+        input:checked + .toggle:before { transform: translateX(26px); }
+
+        .hint {
+            font-size: 0.72rem;
+            color: #444;
+            line-height: 1.2rem;
+        }
+
+        .kbd { font-family: var(--font-mono); color: #aaa; }
+    </style>
+</head>
+<body>
+
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <ul class="nav-links">
+            <li><a href="index.html">← Back to Home</a></li>
+            <li><a href="pong.html">Pong AI</a></li>
+            <li><a href="breakout_ai.html">Breakout AI</a></li>
+            <li><a href="RL%20vis.html">Q-Learning</a></li>
+        </ul>
+    </nav>
+
+    <div class="sidebar" style="margin-top: 50px;">
+        <div>
+            <h1>Flappy AI</h1>
+            <div style="font-size:0.8rem; color:#555;">Reinforcement Learning Lab</div>
+        </div>
+
+        <div style="margin-top:20px;">
+            <div class="section-title">Select Mode</div>
+            <div class="btn-group">
+                <button id="btnHuman" class="active" onclick="setMode('human')">👤 Human</button>
+                <button id="btnAi" onclick="setMode('ai')">🤖 Bot</button>
+            </div>
+            <div class="hint" style="margin-top:8px; text-align:center;">
+                Human: <span class="kbd">Space</span>/<span class="kbd">Click</span>/<span class="kbd">Tap</span> to flap
+            </div>
+        </div>
+
+        <div style="margin-top:20px;">
+            <div class="section-title">Training Controls</div>
+
+            <div class="warp-box">
+                <div>
+                    <div style="color:var(--accent); font-weight:bold;">⚡ WARP SPEED</div>
+                    <div style="font-size:0.7rem; color:#585;">Accelerate Time (Minimal Render)</div>
+                </div>
+                <label class="switch">
+                    <input type="checkbox" id="warpCheck" onchange="toggleWarp()" />
+                    <span class="toggle"></span>
+                </label>
+            </div>
+
+            <div class="slider-container">
+                <div class="slider-label"><span>Randomness (Epsilon)</span> <span id="valEps" style="color:var(--accent)">50%</span></div>
+                <input type="range" min="0" max="100" value="50" oninput="updateParam('eps', this.value)" />
+                <div class="hint">100% = Total Chaos, 0% = Pure Brain</div>
+            </div>
+
+            <div class="slider-container">
+                <div class="slider-label"><span>Learning Rate</span> <span id="valLr" style="color:var(--accent)">0.1</span></div>
+                <input type="range" min="0" max="50" value="10" oninput="updateParam('lr', this.value)" />
+            </div>
+        </div>
+
+        <div style="margin-top:auto;">
+            <div class="section-title">Session Stats</div>
+            <div class="bar-row"><span>Episodes:</span> <span id="statEp" style="color:#fff">0</span></div>
+            <div class="bar-row"><span>Avg Score:</span> <span id="statAvg" style="color:#fff">0.0</span></div>
+            <div class="bar-row"><span>Best:</span> <span id="statBest" style="color:#fff">0</span></div>
+            <br />
+            <button class="danger" onclick="wipeBrain()">☢️ WIPE BRAIN (RESET)</button>
+        </div>
+    </div>
+
+    <div class="stage">
+        <div class="game-frame">
+            <div class="overlay-score">
+                <span id="score">0</span>
+            </div>
+            <canvas id="gameCanvas" width="800" height="500"></canvas>
+        </div>
+
+        <div class="hud-panel">
+            <div class="hud-card">
+                <div class="section-title" style="color:var(--accent)">AI Confidence</div>
+                <div class="bar-row">
+                    <span style="width:70px">FLAP</span>
+                    <div class="bar-track"><div id="barFlap" class="bar-fill" style="background:var(--accent)"></div></div>
+                    <span id="txtFlap" style="width:50px; text-align:right;">0.0</span>
+                </div>
+                <div class="bar-row">
+                    <span style="width:70px">COAST</span>
+                    <div class="bar-track"><div id="barCoast" class="bar-fill" style="background:var(--fail)"></div></div>
+                    <span id="txtCoast" style="width:50px; text-align:right;">0.0</span>
+                </div>
+                <div style="margin-top:10px; font-size:0.75rem; color:#555">
+                    Action: <span id="aiAction" style="color:#fff; font-weight:bold;">-</span>
+                </div>
+            </div>
+
+            <div class="hud-card">
+                <div class="section-title">Neural Activity (Hidden Layer)</div>
+                <div class="brain-grid" id="brainGrid"></div>
+            </div>
+        </div>
+    </div>
+
+<script>
+class Brain {
+    constructor() {
+        this.inputSize = 5;
+        this.hiddenSize = 8;
+        this.outputSize = 2; // [flap, coast]
+
+        this.w1 = new Float32Array(this.inputSize * this.hiddenSize).map(() => (Math.random() - 0.5) * 0.5);
+        this.w2 = new Float32Array(this.hiddenSize * this.outputSize).map(() => (Math.random() - 0.5) * 0.5);
+
+        this.b1 = new Float32Array(this.hiddenSize).fill(0);
+        this.b2 = new Float32Array(this.outputSize).fill(0);
+
+        this.lr = 0.1;
+        this.hidden = new Float32Array(this.hiddenSize);
+        this.outputs = new Float32Array(this.outputSize);
+    }
+
+    predict(inputs) {
+        // Hidden
+        for(let i = 0; i < this.hiddenSize; i++) {
+            let sum = 0;
+            for(let j = 0; j < this.inputSize; j++) sum += inputs[j] * this.w1[i * this.inputSize + j];
+            this.hidden[i] = Math.tanh(sum + this.b1[i]);
+        }
+
+        // Output (linear)
+        for(let i = 0; i < this.outputSize; i++) {
+            let sum = 0;
+            for(let j = 0; j < this.hiddenSize; j++) sum += this.hidden[j] * this.w2[i * this.hiddenSize + j];
+            this.outputs[i] = sum + this.b2[i];
+        }
+        return this.outputs;
+    }
+
+    train(inputs, targets) {
+        this.predict(inputs);
+
+        const outErrs = new Float32Array(this.outputSize);
+        for(let i = 0; i < this.outputSize; i++) outErrs[i] = targets[i] - this.outputs[i];
+
+        const hErrs = new Float32Array(this.hiddenSize);
+        for(let i = 0; i < this.hiddenSize; i++) {
+            let err = 0;
+            for(let j = 0; j < this.outputSize; j++) err += outErrs[j] * this.w2[j * this.hiddenSize + i];
+            hErrs[i] = err * (1 - this.hidden[i] * this.hidden[i]);
+        }
+
+        for(let i = 0; i < this.outputSize; i++) {
+            for(let j = 0; j < this.hiddenSize; j++) {
+                this.w2[i * this.hiddenSize + j] += this.lr * outErrs[i] * this.hidden[j];
+            }
+            this.b2[i] += this.lr * outErrs[i];
+        }
+
+        for(let i = 0; i < this.hiddenSize; i++) {
+            for(let j = 0; j < this.inputSize; j++) {
+                this.w1[i * this.inputSize + j] += this.lr * hErrs[i] * inputs[j];
+            }
+            this.b1[i] += this.lr * hErrs[i];
+        }
+    }
+}
+
+const cvs = document.getElementById('gameCanvas');
+const ctx = cvs.getContext('2d');
+const W = cvs.width;
+const H = cvs.height;
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+// Mode / training
+let mode = 'human';
+let warp = false;
+let epsilon = 0.5;
+const EPS_DECAY = 0.995;
+
+let aiBrain = new Brain();
+
+// Stats
+let episodes = 0;
+let totalScore = 0;
+let bestScore = 0;
+
+// Game constants
+const G = 1850;           // px/s^2
+const FLAP_VY = -620;     // px/s
+const BIRD_R = 10;
+const PIPE_W = 70;
+const GAP_H = 150;
+const PIPE_SPEED = 320;   // px/s
+const PIPE_SPAWN_X = W + 120;
+const PIPE_SPACING = 260; // px
+
+const WARP_DT = 1 / 240;
+const WARP_TIME_BUDGET_MS = 500; // higher = faster training, less responsive UI
+const WARP_DRAW_EVERY_MS = 180;
+const WARP_STEP_CHUNK = 4096; // run this many steps before checking time
+const WARP_MAX_STEPS_PER_FRAME = 300000; // safety cap
+
+// Game state
+const bird = { x: 170, y: H/2, vy: 0 };
+let score = 0;
+let alive = true;
+
+// Pipes are { x, gapY, passed }
+let pipes = [];
+
+// Viz grid
+const brainGrid = document.getElementById('brainGrid');
+for(let i = 0; i < 32; i++) {
+    const d = document.createElement('div');
+    d.className = 'brain-cell';
+    brainGrid.appendChild(d);
+}
+
+function spawnPipe(x) {
+    const margin = 70;
+    const gapY = margin + Math.random() * (H - margin * 2 - GAP_H);
+    pipes.push({ x, gapY, passed: false });
+}
+
+function resetEpisode() {
+    // finalize stats
+    if(episodes > 0) {
+        totalScore += score;
+        bestScore = Math.max(bestScore, score);
+    }
+
+    episodes++;
+
+    // decay epsilon
+    if(epsilon > 0.03) epsilon *= EPS_DECAY;
+
+    bird.y = H / 2;
+    bird.vy = 0;
+    score = 0;
+    alive = true;
+
+    pipes = [];
+    spawnPipe(PIPE_SPAWN_X);
+    spawnPipe(PIPE_SPAWN_X + PIPE_SPACING);
+    spawnPipe(PIPE_SPAWN_X + PIPE_SPACING * 2);
+
+    if(!warp || episodes % 50 === 0) {
+        document.getElementById('statEp').innerText = episodes;
+        const avg = totalScore / Math.max(1, episodes - 1);
+        document.getElementById('statAvg').innerText = (isFinite(avg) ? avg : 0).toFixed(1);
+        document.getElementById('statBest').innerText = bestScore;
+
+        document.getElementById('valEps').innerText = Math.floor(epsilon * 100) + "%";
+        document.querySelector('input[oninput*="eps"]').value = Math.floor(epsilon * 100);
+    }
+}
+
+function wipeBrain() {
+    aiBrain = new Brain();
+    epsilon = 0.8;
+    episodes = 0;
+    totalScore = 0;
+    bestScore = 0;
+    resetEpisode();
+}
+
+function flap() {
+    if(!alive) return;
+    bird.vy = FLAP_VY;
+}
+
+function getNextPipe() {
+    for(const p of pipes) {
+        if(p.x + PIPE_W >= bird.x - BIRD_R) return p;
+    }
+    return pipes[0];
+}
+
+function collidePipe(p) {
+    const bxL = bird.x - BIRD_R;
+    const bxR = bird.x + BIRD_R;
+    const byT = bird.y - BIRD_R;
+    const byB = bird.y + BIRD_R;
+
+    const pxL = p.x;
+    const pxR = p.x + PIPE_W;
+    const gapT = p.gapY;
+    const gapB = p.gapY + GAP_H;
+
+    const overlapX = bxR >= pxL && bxL <= pxR;
+    if(!overlapX) return false;
+
+    const inGap = byT >= gapT && byB <= gapB;
+    return !inGap;
+}
+
+function update(dt) {
+    // --- AI / human action ---
+    const next = getNextPipe();
+    const gapCenter = next.gapY + GAP_H / 2;
+
+    // Inputs: bird y, bird vy, dist to pipe, gap center y, pipe x velocity (constant)
+    const dx = (next.x - bird.x) / W; // can go negative when inside pipe
+    const inputs = [
+        bird.y / H,
+        bird.vy / 900,
+        dx,
+        gapCenter / H,
+        PIPE_SPEED / 1000
+    ];
+
+    const outputs = aiBrain.predict(inputs);
+    let action = 1; // 0=flap, 1=coast
+    let isRandom = false;
+
+    if(mode === 'ai') {
+        if(Math.random() < epsilon) {
+            action = Math.random() < 0.5 ? 0 : 1;
+            isRandom = true;
+        } else {
+            action = outputs[0] > outputs[1] ? 0 : 1;
+        }
+
+        if(action === 0) flap();
+
+        // Heuristic training target:
+        // If we're below the gap center and falling, prefer FLAP; otherwise COAST.
+        const wantFlap = (bird.y > gapCenter + 6 && bird.vy > -40) ? 0 : 1;
+        const targets = [0, 0];
+        targets[wantFlap] = 0.9;
+        targets[1 - wantFlap] = -0.4;
+        aiBrain.train(inputs, targets);
+    }
+
+    // --- viz (skip most work in warp) ---
+    if(!warp) {
+        const flapPct = (outputs[0] + 1) / 2 * 100;
+        const coastPct = (outputs[1] + 1) / 2 * 100;
+        document.getElementById('barFlap').style.width = clamp(flapPct, 0, 100) + "%";
+        document.getElementById('barCoast').style.width = clamp(coastPct, 0, 100) + "%";
+        document.getElementById('txtFlap').innerText = outputs[0].toFixed(2);
+        document.getElementById('txtCoast').innerText = outputs[1].toFixed(2);
+        let actText = mode === 'ai' ? (action === 0 ? 'FLAP' : 'COAST') : 'HUMAN';
+        if(isRandom) actText += ' (RAND)';
+        document.getElementById('aiAction').innerText = actText;
+        document.getElementById('aiAction').style.color = isRandom ? '#aaa' : '#fff';
+
+        const cells = document.querySelectorAll('.brain-cell');
+        for(let i = 0; i < aiBrain.hidden.length; i++) {
+            const val = Math.abs(aiBrain.hidden[i]);
+            const g = Math.floor(clamp(val, 0, 1) * 255);
+            if(cells[i]) cells[i].style.background = `rgb(0, ${g}, ${Math.floor(g / 2)})`;
+        }
+    }
+
+    // --- physics ---
+    if(!alive) {
+        resetEpisode();
+        return;
+    }
+
+    bird.vy += G * dt;
+    bird.y += bird.vy * dt;
+
+    // Clamp / ground-ceiling
+    if(bird.y - BIRD_R <= 0) {
+        bird.y = BIRD_R;
+        bird.vy = 0;
+    }
+    if(bird.y + BIRD_R >= H) {
+        alive = false;
+    }
+
+    // Move pipes
+    for(const p of pipes) p.x -= PIPE_SPEED * dt;
+
+    // Recycle pipes and score
+    for(const p of pipes) {
+        if(!p.passed && (p.x + PIPE_W) < (bird.x - BIRD_R)) {
+            p.passed = true;
+            score++;
+        }
+    }
+
+    // Remove off-screen and add new
+    while(pipes.length && pipes[0].x + PIPE_W < -80) pipes.shift();
+    if(pipes.length) {
+        const last = pipes[pipes.length - 1];
+        while(pipes.length < 3) spawnPipe(last.x + PIPE_SPACING * (pipes.length === 0 ? 1 : 1));
+        if(pipes[pipes.length - 1].x < W) {
+            // ensure spacing stays healthy
+            const tail = pipes[pipes.length - 1];
+            if((tail.x - pipes[pipes.length - 2].x) < PIPE_SPACING * 0.8) {
+                tail.x = pipes[pipes.length - 2].x + PIPE_SPACING;
+            }
+        }
+    }
+
+    // Collisions
+    for(const p of pipes) {
+        if(collidePipe(p)) {
+            alive = false;
+            break;
+        }
+    }
+
+    // emergency: if things go weird
+    if(!isFinite(bird.y) || !isFinite(bird.vy)) alive = false;
+}
+
+function draw() {
+    // BG
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+
+    // subtle stars
+    ctx.fillStyle = '#0b0b0b';
+    for(let i = 0; i < 50; i++) {
+        const x = (i * 97) % W;
+        const y = (i * 193) % H;
+        ctx.fillRect(x, y, 2, 2);
+    }
+
+    // Pipes
+    for(const p of pipes) {
+        // top pipe
+        ctx.fillStyle = '#1b1b1b';
+        ctx.fillRect(p.x, 0, PIPE_W, p.gapY);
+        // bottom pipe
+        ctx.fillRect(p.x, p.gapY + GAP_H, PIPE_W, H - (p.gapY + GAP_H));
+
+        // pipe edge highlight
+        ctx.fillStyle = '#00ff88';
+        ctx.globalAlpha = 0.20;
+        ctx.fillRect(p.x + PIPE_W - 4, 0, 4, p.gapY);
+        ctx.fillRect(p.x + PIPE_W - 4, p.gapY + GAP_H, 4, H - (p.gapY + GAP_H));
+        ctx.globalAlpha = 1;
+    }
+
+    // Bird
+    ctx.beginPath();
+    ctx.fillStyle = '#fff';
+    ctx.arc(bird.x, bird.y, BIRD_R, 0, Math.PI * 2);
+    ctx.fill();
+
+    // simple velocity trail
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = '#00ff88';
+    ctx.fillRect(bird.x - 18, bird.y - (bird.vy * 0.01), 10, 3);
+    ctx.globalAlpha = 1;
+
+    // HUD
+    document.getElementById('score').innerText = score;
+}
+
+let lastTs = performance.now();
+let paused = false;
+let lastWarpDrawMs = performance.now();
+function loop(ts) {
+    const now = ts ?? performance.now();
+    let dt = (now - lastTs) / 1000;
+    lastTs = now;
+    dt = clamp(dt, 0, 1/20);
+
+    if(!paused) {
+        if(warp) {
+            const start = performance.now();
+            let steps = 0;
+            while(true) {
+                const n = Math.min(WARP_STEP_CHUNK, WARP_MAX_STEPS_PER_FRAME - steps);
+                for(let i = 0; i < n; i++) update(WARP_DT);
+                steps += n;
+                if(steps >= WARP_MAX_STEPS_PER_FRAME) break;
+                if((performance.now() - start) >= WARP_TIME_BUDGET_MS) break;
+            }
+
+            if(start - lastWarpDrawMs >= WARP_DRAW_EVERY_MS) {
+                draw();
+                lastWarpDrawMs = start;
+            }
+        } else {
+            update(dt);
+            draw();
+        }
+    } else {
+        draw();
+    }
+    requestAnimationFrame(loop);
+}
+
+function setMode(m) {
+    mode = m;
+    document.getElementById('btnHuman').className = m === 'human' ? 'active' : '';
+    document.getElementById('btnAi').className = m === 'ai' ? 'active' : '';
+}
+
+function toggleWarp() {
+    warp = document.getElementById('warpCheck').checked;
+}
+
+function updateParam(k, v) {
+    if(k === 'eps') {
+        epsilon = v / 100;
+        document.getElementById('valEps').innerText = v + "%";
+    }
+    if(k === 'lr') {
+        aiBrain.lr = v / 100;
+        document.getElementById('valLr').innerText = aiBrain.lr;
+    }
+}
+
+// Human controls
+cvs.addEventListener('mousedown', () => { if(mode === 'human') flap(); });
+cvs.addEventListener('touchstart', (e) => {
+    if(mode !== 'human') return;
+    flap();
+    e.preventDefault();
+}, { passive: false });
+window.addEventListener('keydown', (e) => {
+    if(e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        if(mode === 'human') flap();
+    }
+    if(e.key === 'p' || e.key === 'P') paused = !paused;
+});
+
+// Init
+resetEpisode();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

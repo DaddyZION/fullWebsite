@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SUGAR RUSH: HUNGRY MONSTER</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #1a0b2e 0%, #000000 100%);
+            font-family: 'Arial Rounded MT Bold', 'Verdana', sans-serif;
+            touch-action: none;
+            user-select: none;
+        }
+        canvas { display: block; }
+        
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        #top-bar {
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 90%;
+            margin: 0 auto;
+        }
+
+        #score-box {
+            font-size: 40px;
+            color: #fff;
+            text-shadow: 0 0 10px #ff00de;
+            background: rgba(0,0,0,0.5);
+            padding: 10px 30px;
+            border-radius: 20px;
+            border: 2px solid #ff00de;
+        }
+
+        #btn-clear {
+            font-size: 40px;
+            cursor: pointer;
+            pointer-events: auto;
+            transition: transform 0.2s;
+        }
+        #btn-clear:active {
+            transform: scale(0.8);
+        }
+        
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 30px;
+            color: rgba(255, 255, 255, 0.5);
+            pointer-events: none;
+            text-align: center;
+            width: 100%;
+        }
+
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+
+<div id="ui-layer">
+    <div id="top-bar">
+        <div id="score-box">🍬 <span id="score">0</span></div>
+        <div id="btn-clear" onclick="clearLines()">🗑️</div>
+    </div>
+    <div id="instructions">TOUCH ANYWHERE TO PLAY!</div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const instructions = document.getElementById('instructions');
+    
+    // Tools (Defaulted to normal)
+    let currentTool = 'normal';
+
+    function clearLines() {
+        lines = [];
+        createExplosion(width/2, height/2, 'white', 50);
+    }
+
+    let width, height;
+    let score = 0;
+    let frame = 0;
+    
+    // Physics Objects
+    let balls = [];
+    let lines = [];
+    let particles = [];
+    let floaters = []; 
+    let autoSpawn = false;
+    
+    // Monster AI
+    const monster = {
+        x: 0,
+        y: 0,
+        targetX: 0,
+        vx: 0,
+        size: 70,
+        baseY: 0,
+        mouthOpen: 0,
+        color: '#9933ff',
+        eyeX: 0,
+        eyeY: 0,
+        lean: 0,
+        state: 'idle' 
+    };
+
+    // Drawing State
+    let isDrawing = false;
+    let lastPoint = null;
+    let hue = 0;
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        // Reset monster pos
+        if(monster.x === 0 || monster.x > width) monster.x = width / 2;
+        
+        monster.baseY = height * 0.7; 
+        monster.y = monster.baseY;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // --- Input Handling ---
+    function startDraw(x, y) {
+        isDrawing = true;
+        autoSpawn = true; 
+        lastPoint = { x, y };
+        instructions.style.display = 'none'; 
+    }
+    
+    function moveDraw(x, y) {
+        if (!isDrawing) return;
+        
+        // OPTIMIZATION: Only draw if moved more than 10px
+        const dist = Math.hypot(x - lastPoint.x, y - lastPoint.y);
+        if (dist < 10) return;
+
+        hue = (hue + 5) % 360;
+        let color = `hsl(${hue}, 100%, 50%)`;
+        let bounce = 0.5; 
+        let width = 10;
+        let friction = 0.98; 
+
+        if (currentTool === 'bounce') {
+            color = '#00ff00'; 
+            bounce = 1.3; 
+            width = 12;
+        }
+        if (currentTool === 'ice') {
+            color = '#ffffff'; 
+            bounce = 0.2; 
+            friction = 1.0; 
+            width = 10;
+        }
+
+        // Add Line Segment
+        lines.push({
+            x1: lastPoint.x,
+            y1: lastPoint.y,
+            x2: x,
+            y2: y,
+            color: color,
+            life: 1.0,
+            width: width,
+            bounce: bounce,
+            friction: friction,
+            tool: currentTool
+        });
+        
+        lastPoint = { x, y };
+    }
+
+    function endDraw() {
+        isDrawing = false;
+        autoSpawn = false; 
+        lastPoint = null;
+    }
+
+    // Mouse Events
+    window.addEventListener('mousedown', e => {
+        if(e.target.id === 'btn-clear') return; 
+        startDraw(e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', e => moveDraw(e.clientX, e.clientY));
+    window.addEventListener('mouseup', endDraw);
+
+    // Touch Events
+    window.addEventListener('touchstart', e => {
+        if(e.target.id === 'btn-clear') return;
+        startDraw(e.touches[0].clientX, e.touches[0].clientY);
+    }, {passive: false});
+    window.addEventListener('touchmove', e => {
+        e.preventDefault();
+        moveDraw(e.touches[0].clientX, e.touches[0].clientY);
+    }, {passive: false});
+    window.addEventListener('touchend', endDraw);
+
+
+    // --- Physics Helpers ---
+    function spawnBall() {
+        // OPTIMIZATION: Cap balls at 80
+        if (balls.length > 80) return;
+
+        balls.push({
+            x: Math.random() * (width - 100) + 50,
+            y: -30,
+            vx: 0,
+            vy: Math.random() * 5 + 2,
+            r: Math.random() * 8 + 10,
+            color: `hsl(${Math.random()*360}, 100%, 65%)`,
+            type: ['🍬','🍭','🍩','🍪','🧁'][Math.floor(Math.random()*5)]
+        });
+    }
+
+    function createExplosion(x, y, color, count) {
+        // OPTIMIZATION: Reduce particle count
+        let safeCount = Math.min(count, 10);
+        for(let i=0; i<safeCount; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random()-0.5)*15,
+                vy: (Math.random()-0.5)*15,
+                life: 1.0,
+                color: color,
+                size: Math.random() * 5 + 2
+            });
+        }
+    }
+
+    function addFloater(text, x, y) {
+        floaters.push({
+            text: text,
+            x: x,
+            y: y,
+            life: 1.0,
+            vy: -2
+        });
+    }
+
+    // Distance from point to line segment
+    function distToSegment(p, v, w) {
+        const l2 = (w.x - v.x)**2 + (w.y - v.y)**2;
+        if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
+        let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, width, height);
+
+        // Draw Stars
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        for(let i=0; i<30; i++) {
+            let sx = (i * 137) % width;
+            let sy = (i * 93 + frame) % height;
+            ctx.beginPath(); ctx.arc(sx, sy, Math.random()*2, 0, Math.PI*2); ctx.fill();
+        }
+
+        if (autoSpawn && frame % 4 === 0) spawnBall();
+
+        // 1. Update & Draw Lines
+        ctx.lineCap = 'round';
+        // Use simpler blending for performance
+        ctx.globalCompositeOperation = 'lighter'; 
+        
+        for (let i = lines.length - 1; i >= 0; i--) {
+            let l = lines[i];
+            
+            ctx.beginPath();
+            ctx.moveTo(l.x1, l.y1);
+            ctx.lineTo(l.x2, l.y2);
+            ctx.strokeStyle = l.color;
+            ctx.lineWidth = l.width;
+            ctx.stroke();
+
+            // Optimization: Faster decay
+            l.life -= 0.003; 
+            if(l.life < 0.2) l.width *= 0.9;
+            if(l.life <= 0) lines.splice(i, 1);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+
+
+        // --- 2. Monster AI Logic ---
+        
+        let chaseDist = 400; 
+        let closestBall = null;
+        let minDist = Infinity;
+        
+        balls.forEach(b => {
+            if (b.y < monster.y) {
+                let dist = Math.abs(b.x - monster.x) + (monster.y - b.y)*0.5;
+                if (dist < minDist) {
+                    minDist = dist;
+                    closestBall = b;
+                }
+            }
+        });
+
+        if (closestBall && minDist < chaseDist) {
+            monster.targetX = closestBall.x;
+            monster.state = "chasing";
+        } else {
+            monster.state = "wandering";
+            if(frame % 120 === 0) {
+                monster.targetX = Math.random() * (width - 150) + 75;
+            }
+        }
+
+        let dx = monster.targetX - monster.x;
+        let speed = monster.state === "chasing" ? 7 : 2; 
+        
+        if (Math.abs(dx) > 5) {
+            monster.x += Math.sign(dx) * speed;
+            monster.lean = Math.sign(dx) * 10; 
+            monster.y = monster.baseY + Math.sin(frame * (monster.state==="chasing"?0.4:0.1)) * 10;
+        } else {
+            monster.lean = 0;
+            monster.y = monster.baseY + Math.sin(frame * 0.05) * 5;
+        }
+
+        if(monster.x < 50) monster.x = 50;
+        if(monster.x > width - 50) monster.x = width - 50;
+
+        let targetEyeX = closestBall ? closestBall.x : width/2;
+        let targetEyeY = closestBall ? closestBall.y : 0;
+        let eyeAngle = Math.atan2(targetEyeY - monster.y, targetEyeX - monster.x);
+        monster.eyeX = Math.cos(eyeAngle) * 12;
+        monster.eyeY = Math.sin(eyeAngle) * 12;
+
+        if(minDist < 150) monster.mouthOpen = Math.min(monster.mouthOpen + 2, 40);
+        else monster.mouthOpen = Math.max(monster.mouthOpen - 2, 0);
+
+
+        // --- Draw Monster ---
+        ctx.save();
+        ctx.translate(monster.x, monster.y);
+        ctx.rotate(monster.lean * Math.PI / 180);
+        
+        // Body
+        ctx.fillStyle = monster.color;
+        // Optimization: No shadowBlur on monster
+        ctx.beginPath();
+        let squish = Math.abs(monster.lean) / 2;
+        ctx.ellipse(0, 0, monster.size + squish, monster.size - squish, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        // Eyes
+        ctx.fillStyle = "white";
+        ctx.beginPath(); ctx.arc(-25, -20, 22, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(25, -20, 22, 0, Math.PI*2); ctx.fill();
+        
+        // Pupils
+        ctx.fillStyle = "black";
+        ctx.beginPath(); ctx.arc(-25 + monster.eyeX, -20 + monster.eyeY, 8, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(25 + monster.eyeX, -20 + monster.eyeY, 8, 0, Math.PI*2); ctx.fill();
+
+        // Mouth
+        ctx.fillStyle = "#330000";
+        ctx.beginPath();
+        ctx.ellipse(0, 25, 20, 5 + monster.mouthOpen, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        // Legs
+        ctx.strokeStyle = monster.color;
+        ctx.lineWidth = 15;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        let legOffset = Math.sin(frame * (monster.state==="chasing"?0.4:0.1)) * 20;
+        ctx.moveTo(-30, 60); ctx.lineTo(-30 - legOffset, 100);
+        ctx.moveTo(30, 60); ctx.lineTo(30 + legOffset, 100);
+        ctx.stroke();
+
+        ctx.restore();
+
+
+        // 3. Update & Draw Balls
+        for (let i = balls.length - 1; i >= 0; i--) {
+            let b = balls[i];
+            b.x += b.vx;
+            b.y += b.vy;
+            b.vy += 0.25; 
+
+            // Wall collision
+            if(b.x < b.r || b.x > width - b.r) b.vx *= -0.7;
+
+            // Collision with Lines
+            let hit = false;
+            for(let l of lines) {
+                // Optimization: Bounding Box Check FIRST
+                if (b.x < Math.min(l.x1, l.x2)-20 || b.x > Math.max(l.x1, l.x2)+20) continue;
+                if (b.y < Math.min(l.y1, l.y2)-20 || b.y > Math.max(l.y1, l.y2)+20) continue;
+
+                let dist = distToSegment(b, {x:l.x1, y:l.y1}, {x:l.x2, y:l.y2});
+                if (dist < b.r + l.width/2) {
+                    let dx = l.x2 - l.x1;
+                    let dy = l.y2 - l.y1;
+                    let len = Math.sqrt(dx*dx + dy*dy);
+                    let nx = -dy / len;
+                    let ny = dx / len;
+
+                    if (b.vx * nx + b.vy * ny > 0) { nx = -nx; ny = -ny; }
+                    let dot = b.vx * nx + b.vy * ny;
+                    b.vx = b.vx - 2 * dot * nx;
+                    b.vy = b.vy - 2 * dot * ny;
+
+                    b.vx *= l.bounce; 
+                    b.vy *= l.bounce;
+                    
+                    let tx = -ny; 
+                    let ty = nx;
+                    let tDot = b.vx * tx + b.vy * ty;
+                    b.vx -= tx * tDot * (1 - l.friction);
+                    b.vy -= ty * tDot * (1 - l.friction);
+
+                    b.x += nx * 5;
+                    b.y += ny * 5;
+
+                    hit = true;
+                    l.width = l.tool === 'bounce' ? 20 : 15;
+                }
+            }
+
+            let dMouth = Math.hypot(b.x - monster.x, b.y - monster.y);
+            if(dMouth < monster.size) {
+                score++;
+                scoreEl.innerText = score;
+                createExplosion(monster.x, monster.y - 20, b.color, 5); // Fewer particles
+                
+                const words = ["YUM!", "CRUNCH!", "TASTY!", "MORE!", "WOW!", "GULP!"];
+                addFloater(words[Math.floor(Math.random()*words.length)], monster.x, monster.y - 60);
+
+                monster.size = 85; 
+                balls.splice(i, 1);
+                continue;
+            }
+
+            if(b.y > height + 100) balls.splice(i, 1);
+
+            // Draw Ball
+            ctx.fillStyle = b.color; // No shadowBlur
+            ctx.font = "30px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(b.type, b.x, b.y);
+        }
+        
+        if(monster.size > 70) monster.size -= 1;
+        lines.forEach(l => {
+             let targetW = l.tool === 'bounce' ? 12 : 10;
+             if(l.width > targetW) l.width -= 1;
+        });
+
+        // 4. Particles & Floaters
+        for(let i=particles.length-1; i>=0; i--) {
+            let p = particles[i];
+            p.x += p.vx; p.y += p.vy; p.life -= 0.05; // Faster decay
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+            if(p.life <= 0) particles.splice(i, 1);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.font = "bold 40px Arial";
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "black";
+        ctx.lineWidth = 3;
+        for(let i=floaters.length-1; i>=0; i--) {
+            let f = floaters[i];
+            f.y += f.vy;
+            f.life -= 0.02;
+            ctx.globalAlpha = Math.max(0, f.life);
+            ctx.fillStyle = "gold";
+            ctx.strokeText(f.text, f.x, f.y);
+            ctx.fillText(f.text, f.x, f.y);
+            if(f.life <= 0) floaters.splice(i, 1);
+        }
+        ctx.globalAlpha = 1;
+
+        frame++;
+        requestAnimationFrame(animate);
+    }
+
+    animate();
+</script>
+</body>
+</html>

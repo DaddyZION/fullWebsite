@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ultimate Q-Learning Studio v3</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+            --bg: #0f111a;
+            --panel: #1a1d29;
+            --accent: #00d4ff;
+            --accent-dim: rgba(0, 212, 255, 0.1);
+            --danger: #ff4455;
+            --success: #00ffaa;
+            --warn: #f59e0b;
+            --purple: #8b5cf6;
+            --text: #e0e6ed;
+            --text-dim: #94a3b8;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 340px;
+            background: var(--panel);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            box-shadow: 4px 0 20px rgba(0,0,0,0.3);
+            overflow-y: auto;
+            z-index: 10;
+        }
+
+        .main-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        h1 { margin: 0; font-size: 1.5rem; letter-spacing: 1px; color: var(--accent); }
+        h3 { margin: 0 0 10px 0; font-size: 0.8rem; text-transform: uppercase; color: var(--text-dim); border-bottom: 1px solid #333; padding-bottom: 5px; letter-spacing: 1px; }
+
+        .control-group { margin-bottom: 5px; }
+        .control-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 5px; }
+        
+        input[type=range] { width: 100%; cursor: pointer; accent-color: var(--accent); }
+        
+        button {
+            background: #2b3040;
+            border: 1px solid #3f465a;
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.8rem;
+        }
+        button:hover { background: #3f465a; border-color: var(--text-dim); }
+        button.primary { background: var(--accent); color: #000; border: none; }
+        button.primary:hover { background: #33ddff; }
+        button.danger { color: var(--danger); border-color: #552222; }
+        button.danger:hover { background: var(--danger); color: #fff; }
+        button.active { background: var(--success); color: #000; border: none; }
+
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-full { width: 100%; margin-top: 5px; }
+
+        /* TOGGLE BOX */
+        .toggle-box {
+            background: #151822;
+            border: 1px solid #2a2f3a;
+            padding: 10px 12px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .toggle-box.cyan { background: #0f1520; border-color: #1a3040; }
+        .toggle-box.purple { background: #150f20; border-color: #2d1a40; }
+        .toggle-box.orange { background: #1a1510; border-color: #3a2d1a; }
+        .toggle-box.green { background: #0f1a15; border-color: #1a3d2e; }
+
+        .toggle-label {
+            display: flex;
+            flex-direction: column;
+        }
+        .toggle-label span:first-child { font-weight: bold; font-size: 0.8rem; }
+        .toggle-label span:last-child { font-size: 0.65rem; color: #556; margin-top: 2px; }
+        .toggle-box.cyan .toggle-label span:last-child { color: #558; }
+        .toggle-box.purple .toggle-label span:last-child { color: #858; }
+        .toggle-box.orange .toggle-label span:last-child { color: #885; }
+        .toggle-box.green .toggle-label span:last-child { color: #585; }
+
+        /* TOGGLE SWITCH */
+        .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; font-size: 0.9rem;}
+        .toggle-switch {
+            position: relative; display: inline-block; width: 40px; height: 20px; flex-shrink: 0;
+        }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #3f465a; transition: .4s; border-radius: 20px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px;
+            background-color: white; transition: .4s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--success); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        /* CANVAS */
+        .canvas-container {
+            position: relative;
+        }
+        #gameCanvas {
+            background: #000;
+            border-radius: 4px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            cursor: crosshair;
+        }
+        #overlayCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            background: transparent;
+        }
+
+        .hud-overlay {
+            position: absolute; top: 20px;
+            background: rgba(15, 17, 26, 0.9);
+            padding: 10px 20px; border-radius: 20px; border: 1px solid #333;
+            display: flex; gap: 20px; backdrop-filter: blur(4px);
+        }
+        .hud-item { display: flex; flex-direction: column; align-items: center; }
+        .hud-label { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; }
+        .hud-val { font-family: 'Courier New', monospace; font-weight: bold; font-size: 1rem; }
+
+        /* INSPECTOR */
+        #inspector {
+            position: absolute; background: rgba(0, 0, 0, 0.95);
+            border: 1px solid var(--accent); padding: 12px;
+            border-radius: 6px; pointer-events: none; display: none;
+            font-size: 0.8rem; z-index: 100; backdrop-filter: blur(4px); width: 160px;
+        }
+        .insp-header {
+            border-bottom: 1px solid #333; margin-bottom: 8px; padding-bottom: 4px;
+            font-weight: bold; color: var(--accent); font-size: 0.75rem;
+        }
+        .insp-row { display: flex; justify-content: space-between; margin-bottom: 3px; }
+        .insp-val { font-family: monospace; }
+        .best-action { color: var(--success); font-weight: bold; }
+        .insp-visits { margin-top: 8px; padding-top: 8px; border-top: 1px solid #333; }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .stat-box {
+            background: #0a0c12;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            border: 1px solid #222;
+        }
+        .stat-box .value {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--accent);
+            font-family: 'Courier New', monospace;
+        }
+        .stat-box .label {
+            font-size: 0.6rem;
+            color: #666;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+        .stat-box.success .value { color: var(--success); }
+        .stat-box.warn .value { color: var(--warn); }
+        .stat-box.danger .value { color: var(--danger); }
+        .stat-box.purple .value { color: var(--purple); }
+
+        /* Learning Curve Chart */
+        .chart-container {
+            height: 50px;
+            background: #0a0c12;
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+            margin-top: 8px;
+            border: 1px solid #222;
+        }
+
+        /* Section collapsible */
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+        .section-header:hover h3 { color: #aaa; }
+        .collapse-icon {
+            color: #444;
+            font-size: 0.7rem;
+            transition: transform 0.3s;
+        }
+        .section-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+        .section-content {
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+        }
+        .section-content.collapsed { max-height: 0 !important; }
+
+        /* Floating notifications */
+        .notification {
+            position: absolute;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.3s;
+        }
+        .notification.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .notification.success { background: var(--success); color: #000; }
+        .notification.danger { background: var(--danger); color: #fff; }
+    </style>
+</head>
+<body>
+
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <div class="nav-links">
+            <a href="pong.html">Pong AI</a>
+            <a href="flappy_ai.html">Flappy AI</a>
+            <a href="RL%20vis.html" class="active">Q-Learning</a>
+            <a href="snake_rl.html">Snake AI</a>
+            <a href="snake_perfect.html">Perfect Snake</a>
+            <a href="cartpole_rl.html">Cart Pole</a>
+        </div>
+    </nav>
+
+    <div class="sidebar" style="margin-top: 50px;">
+        <div>
+            <h1>Q-LAB v3</h1>
+            <p style="font-size:0.75rem; color:var(--text-dim); margin-top:5px;">Ultimate RL Playground with Anti-Backtracking</p>
+        </div>
+
+        <div class="control-group">
+            <h3>Simulation</h3>
+            <div class="btn-grid">
+                <button id="btnPlay" class="primary" onclick="togglePlay()">⏸ Pause</button>
+                <button onclick="stepSim()">⏯ Step</button>
+            </div>
+            <button class="btn-full danger" onclick="resetAgent()">↻ Reset Agent Position</button>
+            
+            <div style="margin-top: 12px; background: #111; padding: 12px; border-radius: 6px; border: 1px solid #222;">
+                <div class="control-row">
+                    <span>Speed</span>
+                    <span id="valSpeed" class="insp-val">20 steps/frame</span>
+                </div>
+                <input type="range" min="1" max="500" value="20" oninput="updateParam('speed', this.value)">
+                
+                <div class="toggle-box green" style="margin-top:10px; margin-bottom:0;">
+                    <div class="toggle-label">
+                        <span style="color:var(--success)">⚡ WARP SPEED</span>
+                        <span>2500 steps/frame</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="warpToggle" onchange="toggleWarp()">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🎨 Visualizations</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 500px;">
+                <div class="toggle-box cyan" style="margin-top:10px;">
+                    <div class="toggle-label">
+                        <span style="color:var(--accent)">🌊 ENTROPY TRAILS</span>
+                        <span>Paths fade based on visit frequency</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="entropyToggle" checked onchange="toggleEntropy()">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-box purple">
+                    <div class="toggle-label">
+                        <span style="color:var(--purple)">🔮 TRAJECTORY</span>
+                        <span>Show recent path taken</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="trajectoryToggle" checked onchange="toggleTrajectory()">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-box orange">
+                    <div class="toggle-label">
+                        <span style="color:var(--warn)">✨ PARTICLES</span>
+                        <span>Visual effects on events</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="particleToggle" checked onchange="toggleParticles()">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="control-row" style="margin-top:10px;">
+                    <span>Entropy Decay Rate</span>
+                    <span id="valDecay" class="insp-val">0.999</span>
+                </div>
+                <input type="range" min="990" max="1000" value="999" step="1" oninput="updateParam('decay', this.value)">
+                <div style="font-size:0.65rem; color:#555; margin-top:2px;">Higher = trails persist longer</div>
+
+                <div class="btn-grid" style="margin-top:12px;">
+                    <button onclick="toggleView('arrows')" id="v_arrows" class="active">➤ Arrows</button>
+                    <button onclick="toggleView('heatmap')" id="v_heatmap">▒ Q-Heat</button>
+                    <button onclick="toggleView('visits')" id="v_visits">👁 Visits</button>
+                    <button onclick="toggleView('policy')" id="v_policy">🎯 Policy</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🧠 Learning Parameters</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 300px;">
+                <div class="control-row" style="margin-top:10px;">
+                    <span>Exploration (ε)</span> <span id="valEps" class="insp-val">20%</span>
+                </div>
+                <input type="range" min="0" max="100" value="20" oninput="updateParam('epsilon', this.value)">
+                
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Learning Rate (α)</span> <span id="valAlpha" class="insp-val">0.10</span>
+                </div>
+                <input type="range" min="1" max="100" value="10" oninput="updateParam('alpha', this.value)">
+                
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Discount (γ)</span> <span id="valGamma" class="insp-val">0.90</span>
+                </div>
+                <input type="range" min="1" max="99" value="90" oninput="updateParam('gamma', this.value)">
+
+                <div class="toggle-box green" style="margin-top:10px; margin-bottom:0;">
+                    <div class="toggle-label">
+                        <span style="color:var(--success)">📉 AUTO ε-DECAY</span>
+                        <span>Reduce exploration over time</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="autoDecayToggle">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🗺️ Map Tools</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 300px;">
+                <button class="btn-full" style="background: #663399; border-color: #8855bb; color: white; margin-top:10px;" onclick="generateRandomMap()">
+                    🎲 Randomize Map
+                </button>
+
+                <div class="btn-grid" style="margin-top:10px; grid-template-columns: 1fr 1fr 1fr;">
+                    <button onclick="setBrush('wall')" id="b_wall">🧱</button>
+                    <button onclick="setBrush('fire')" id="b_fire">🔥</button>
+                    <button onclick="setBrush('clear')" id="b_clear">🧹</button>
+                </div>
+                <div class="btn-grid" style="margin-top:8px;">
+                    <button onclick="setBrush('start')" id="b_start">🚩 Start</button>
+                    <button onclick="setBrush('goal')" id="b_goal">🏆 Goal</button>
+                </div>
+                <button class="btn-full danger" onclick="clearMap()">🗑️ Clear Map</button>
+            </div>
+        </div>
+
+        <div style="margin-top:auto;">
+            <h3>Session Stats</h3>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="value" id="statEpisodes">0</div>
+                    <div class="label">Episodes</div>
+                </div>
+                <div class="stat-box success">
+                    <div class="value" id="statWins">0</div>
+                    <div class="label">Wins</div>
+                </div>
+                <div class="stat-box danger">
+                    <div class="value" id="statDeaths">0</div>
+                    <div class="label">Deaths</div>
+                </div>
+                <div class="stat-box warn">
+                    <div class="value" id="statWinRate">0%</div>
+                    <div class="label">Win Rate</div>
+                </div>
+                <div class="stat-box purple">
+                    <div class="value" id="statBacktracks">0</div>
+                    <div class="label">Backtracks</div>
+                </div>
+                <div class="stat-box">
+                    <div class="value" id="statEfficiency">-</div>
+                    <div class="label">Path Efficiency</div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="chartCanvas" width="300" height="50"></canvas>
+            </div>
+            <div style="font-size:0.6rem; color:#555; text-align:center; margin-top:4px;">Episode Rewards (last 100)</div>
+            
+            <button class="btn-full danger" style="margin-top:10px;" onclick="resetBrain()">☢️ WIPE BRAIN</button>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="600" height="600"></canvas>
+            <canvas id="overlayCanvas" width="600" height="600"></canvas>
+        </div>
+        
+        <div class="hud-overlay">
+            <div class="hud-item">
+                <div class="hud-label">Episode</div>
+                <div class="hud-val" id="hudEp">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Steps</div>
+                <div class="hud-val" id="hudSteps">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Ep. Steps</div>
+                <div class="hud-val" id="hudEpSteps" style="color:var(--warn)">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Exploration</div>
+                <div class="hud-val" id="hudEps" style="color:var(--purple)">20%</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Avg Steps/Win</div>
+                <div class="hud-val" id="hudAvgSteps" style="color:var(--success)">-</div>
+            </div>
+        </div>
+
+        <div id="inspector">
+            <div class="insp-header">📊 Tile Q-Values</div>
+            <div class="insp-row"><span>⬆ Up:</span> <span id="qUp" class="insp-val">0.0</span></div>
+            <div class="insp-row"><span>➡ Right:</span> <span id="qRight" class="insp-val">0.0</span></div>
+            <div class="insp-row"><span>⬇ Down:</span> <span id="qDown" class="insp-val">0.0</span></div>
+            <div class="insp-row"><span>⬅ Left:</span> <span id="qLeft" class="insp-val">0.0</span></div>
+            <div class="insp-visits">
+                <div class="insp-row"><span>👁 Visits:</span> <span id="qVisits" class="insp-val" style="color:var(--warn)">0</span></div>
+                <div class="insp-row"><span>🎯 Best:</span> <span id="qBest" class="insp-val" style="color:var(--success)">-</span></div>
+            </div>
+        </div>
+
+        <div class="notification" id="notification"></div>
+    </div>
+
+<script>
+/* --- CONFIGURATION --- */
+const COLS = 15;
+const ROWS = 15;
+const TILE_SIZE = 40; 
+const ACTIONS = [{x:0, y:-1, name:'Up'}, {x:1, y:0, name:'Right'}, {x:0, y:1, name:'Down'}, {x:-1, y:0, name:'Left'}];
+const ACTION_ARROWS = ['↑', '→', '↓', '←'];
+
+// State
+let grid = [];      
+let qTable = [];
+let visitCount = [];  // Track visits per tile
+let entropyMap = [];  // Entropy/heat that fades over time
+let trajectory = [];  // Recent path
+let particles = [];   // Visual particles
+let rewardHistory = []; // For learning curve
+
+let agent = { x:0, y:0 };
+let startPos = { x:1, y:1 };
+let goalPos = { x:13, y:13 };
+let episodeCount = 0;
+let totalSteps = 0;
+let episodeSteps = 0;
+let wins = 0;
+let deaths = 0;
+let totalWinSteps = 0;
+let totalBacktracks = 0;
+let episodeVisited = new Set(); // Track visited cells this episode
+let pathEfficiencySum = 0;
+let pathEfficiencyCount = 0;
+
+// Params
+let params = {
+    epsilon: 0.2, 
+    alpha: 0.1, 
+    gamma: 0.9, 
+    speed: 20,
+    entropyDecay: 0.999
+};
+let isWarpSpeed = false;
+
+// Visualization toggles
+let showEntropy = true;
+let showTrajectory = true;
+let showParticles = true;
+let viewMode = 'arrows';
+
+// UI
+let isPaused = false;
+let brush = 'wall';
+let animationId;
+
+// DOM
+const cvs = document.getElementById('gameCanvas');
+const ctx = cvs.getContext('2d');
+const overlayCvs = document.getElementById('overlayCanvas');
+const overlayCtx = overlayCvs.getContext('2d');
+const chartCvs = document.getElementById('chartCanvas');
+const chartCtx = chartCvs.getContext('2d');
+const inspector = document.getElementById('inspector');
+const notification = document.getElementById('notification');
+
+/* --- INITIALIZATION --- */
+function init() {
+    grid = new Array(COLS).fill(0).map(() => new Array(ROWS).fill(0));
+    resetVisitData();
+    createMazePreset();
+    resetQTable();
+    resetAgent();
+    loop();
+}
+
+function resetVisitData() {
+    visitCount = new Array(COLS).fill(0).map(() => new Array(ROWS).fill(0));
+    entropyMap = new Array(COLS).fill(0).map(() => new Array(ROWS).fill(0));
+    trajectory = [];
+    particles = [];
+    rewardHistory = [];
+}
+
+function createMazePreset() {
+    // Borders
+    for(let i=0; i<COLS; i++) { grid[i][0]=1; grid[i][ROWS-1]=1; }
+    for(let j=0; j<ROWS; j++) { grid[0][j]=1; grid[COLS-1][j]=1; }
+    // Obstacles
+    for(let i=3; i<12; i++) grid[i][4] = 1;
+    for(let i=3; i<12; i++) grid[i][10] = 1;
+    grid[7][7] = 2; grid[7][8] = 2; grid[8][7] = 2; grid[8][8] = 2;
+}
+
+function generateRandomMap() {
+    for(let i=0; i<COLS; i++) {
+        for(let j=0; j<ROWS; j++) {
+            grid[i][j] = 0;
+        }
+    }
+    
+    // Borders
+    for(let i=0; i<COLS; i++) { grid[i][0]=1; grid[i][ROWS-1]=1; }
+    for(let j=0; j<ROWS; j++) { grid[0][j]=1; grid[COLS-1][j]=1; }
+
+    // Random obstacles
+    for(let i=1; i<COLS-1; i++) {
+        for(let j=1; j<ROWS-1; j++) {
+            let r = Math.random();
+            if (r < 0.18) grid[i][j] = 1;
+            else if (r > 0.96) grid[i][j] = 2;
+        }
+    }
+
+    // Ensure Start/Goal safety
+    grid[startPos.x][startPos.y] = 0;
+    grid[goalPos.x][goalPos.y] = 0;
+    if(startPos.x+1 < COLS) grid[startPos.x+1][startPos.y] = 0;
+    if(startPos.y+1 < ROWS) grid[startPos.x][startPos.y+1] = 0;
+
+    resetBrain();
+    showNotification('Map randomized!', 'success');
+}
+
+function resetQTable() {
+    qTable = new Array(COLS).fill(0).map(() => 
+        new Array(ROWS).fill(0).map(() => new Array(4).fill(0))
+    );
+}
+
+function resetAgent() {
+    agent.x = startPos.x;
+    agent.y = startPos.y;
+    episodeSteps = 0;
+    trajectory = [];
+    episodeVisited = new Set();
+    episodeVisited.add(`${startPos.x},${startPos.y}`);
+}
+
+function resetBrain() {
+    resetQTable();
+    resetVisitData();
+    resetAgent();
+    episodeCount = 0;
+    totalSteps = 0;
+    wins = 0;
+    deaths = 0;
+    totalWinSteps = 0;
+    totalBacktracks = 0;
+    pathEfficiencySum = 0;
+    pathEfficiencyCount = 0;
+    params.epsilon = 0.2;
+    document.getElementById('valEps').innerText = '20%';
+    updateStats();
+    showNotification('Brain wiped!', 'danger');
+}
+
+function clearMap() {
+    grid = new Array(COLS).fill(0).map(() => new Array(ROWS).fill(0));
+    for(let i=0; i<COLS; i++) { grid[i][0]=1; grid[i][ROWS-1]=1; }
+    for(let j=0; j<ROWS; j++) { grid[0][j]=1; grid[COLS-1][j]=1; }
+    resetBrain();
+}
+
+/* --- PARTICLES --- */
+function spawnParticles(x, y, color, count = 8) {
+    if (!showParticles) return;
+    for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 / count) * i + Math.random() * 0.5;
+        const speed = 1 + Math.random() * 2;
+        particles.push({
+            x: x * TILE_SIZE + TILE_SIZE / 2,
+            y: y * TILE_SIZE + TILE_SIZE / 2,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 1,
+            color: color,
+            size: 2 + Math.random() * 3
+        });
+    }
+}
+
+function updateParticles() {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.03;
+        p.vy += 0.05; // gravity
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+}
+
+function drawParticles() {
+    for (const p of particles) {
+        overlayCtx.globalAlpha = p.life;
+        overlayCtx.fillStyle = p.color;
+        overlayCtx.beginPath();
+        overlayCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+        overlayCtx.fill();
+    }
+    overlayCtx.globalAlpha = 1;
+}
+
+/* --- NOTIFICATIONS --- */
+function showNotification(text, type) {
+    notification.textContent = text;
+    notification.className = 'notification ' + type + ' show';
+    notification.style.bottom = '80px';
+    setTimeout(() => {
+        notification.classList.remove('show');
+    }, 1500);
+}
+
+/* --- LOGIC --- */
+function step() {
+    // Decay entropy map
+    if (showEntropy) {
+        for (let i = 0; i < COLS; i++) {
+            for (let j = 0; j < ROWS; j++) {
+                entropyMap[i][j] *= params.entropyDecay;
+            }
+        }
+    }
+
+    // 1. Choose Action with Anti-Backtracking
+    let actionIdx;
+    
+    if (Math.random() < params.epsilon) {
+        // EXPLORATION: Use anti-backtracking to discover new paths
+        // Get valid actions and categorize them
+        let unvisitedSafe = [];  // Unvisited and not dangerous
+        let unvisitedAny = [];   // Any unvisited
+        let allValid = [];       // All valid moves
+        
+        for (let a = 0; a < 4; a++) {
+            const nx = agent.x + ACTIONS[a].x;
+            const ny = agent.y + ACTIONS[a].y;
+            const key = `${nx},${ny}`;
+            
+            // Skip walls and out of bounds
+            if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS || grid[nx][ny] === 1) {
+                continue;
+            }
+            
+            allValid.push(a);
+            
+            if (!episodeVisited.has(key)) {
+                if (grid[nx][ny] !== 2) {
+                    unvisitedSafe.push(a);
+                }
+                unvisitedAny.push(a);
+            }
+        }
+        
+        // Prefer unvisited cells during exploration
+        if (unvisitedSafe.length > 0) {
+            actionIdx = unvisitedSafe[Math.floor(Math.random() * unvisitedSafe.length)];
+        } else if (unvisitedAny.length > 0) {
+            actionIdx = unvisitedAny[Math.floor(Math.random() * unvisitedAny.length)];
+        } else if (allValid.length > 0) {
+            actionIdx = allValid[Math.floor(Math.random() * allValid.length)];
+        } else {
+            actionIdx = Math.floor(Math.random() * 4);
+        }
+    } else {
+        // EXPLOITATION: Trust the learned Q-values, follow optimal path
+        let qs = qTable[agent.x][agent.y];
+        let maxQ = Math.max(...qs);
+        let best = qs.map((q, i) => q === maxQ ? i : -1).filter(i => i !== -1);
+        actionIdx = best[Math.floor(Math.random() * best.length)];
+    }
+
+    // 2. Execute Move
+    let move = ACTIONS[actionIdx];
+    let nx = agent.x + move.x;
+    let ny = agent.y + move.y;
+    let hitWall = false;
+    
+    if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS || grid[nx][ny] === 1) {
+        hitWall = true;
+        nx = agent.x; 
+        ny = agent.y;
+    }
+
+    // Check if this is a backtrack
+    const newKey = `${nx},${ny}`;
+    const isBacktrack = episodeVisited.has(newKey) && !hitWall;
+
+    // 3. Calculate Reward
+    let r = -1;
+    let done = false;
+
+    if (hitWall) {
+        r = -5;
+    } else if (isBacktrack) {
+        r = -2;  // Backtrack penalty
+        totalBacktracks++;
+    }
+    
+    if (grid[nx][ny] === 2) { 
+        r = -500;  // Much higher penalty - asymmetric with goal
+        done = true;
+        deaths++;
+        spawnParticles(nx, ny, '#ff4455', 15);
+    } else if (nx === goalPos.x && ny === goalPos.y) { 
+        r = 100; 
+        done = true;
+        wins++;
+        totalWinSteps += episodeSteps + 1;
+        
+        // Calculate path efficiency
+        const manhattanDist = Math.abs(goalPos.x - startPos.x) + Math.abs(goalPos.y - startPos.y);
+        const efficiency = manhattanDist / (episodeSteps + 1);
+        pathEfficiencySum += efficiency;
+        pathEfficiencyCount++;
+        
+        spawnParticles(nx, ny, '#00ffaa', 20);
+    }
+
+    // 4. Q-Learning Update
+    // KEY FIX: For terminal states (death/win), future value is 0
+    let oldQ = qTable[agent.x][agent.y][actionIdx];
+    let maxNext = done ? 0 : Math.max(...qTable[nx][ny]);
+    let newQ = oldQ + params.alpha * (r + params.gamma * maxNext - oldQ);
+    qTable[agent.x][agent.y][actionIdx] = newQ;
+
+    // Anti-backtracking learning: add a soft penalty, don't override good values
+    if (isBacktrack) {
+        qTable[agent.x][agent.y][actionIdx] -= 0.5 * params.alpha;
+    }
+
+    // Propagate danger to adjacent cells (fear of lava)
+    if (grid[nx][ny] === 2) {
+        // Make the agent also fear the action that LED to lava
+        // by applying a smaller penalty to nearby states
+        for (let d = 0; d < 4; d++) {
+            const px = agent.x - ACTIONS[d].x;
+            const py = agent.y - ACTIONS[d].y;
+            if (px >= 0 && px < COLS && py >= 0 && py < ROWS && grid[px][py] !== 1) {
+                // Penalize the reverse action from adjacent cells
+                const reverseAction = (d + 2) % 4;
+                qTable[px][py][reverseAction] -= 50 * params.alpha;
+            }
+        }
+    }
+
+    // 5. Update State
+    agent.x = nx; 
+    agent.y = ny;
+    totalSteps++;
+    episodeSteps++;
+
+    // Track episode visits
+    episodeVisited.add(newKey);
+
+    // Track visits and entropy
+    visitCount[nx][ny]++;
+    entropyMap[nx][ny] = Math.min(entropyMap[nx][ny] + 0.3, 1);
+
+    // Track trajectory
+    if (showTrajectory) {
+        trajectory.push({x: nx, y: ny, age: 0});
+        if (trajectory.length > 50) trajectory.shift();
+    }
+
+    // Episode end
+    if (done || episodeSteps > 500) {
+        rewardHistory.push(done && r > 0 ? 1 : 0);
+        if (rewardHistory.length > 100) rewardHistory.shift();
+        
+        episodeCount++;
+        
+        // Auto epsilon decay
+        if (document.getElementById('autoDecayToggle').checked && params.epsilon > 0.01) {
+            params.epsilon *= 0.995;
+            document.getElementById('valEps').innerText = Math.round(params.epsilon * 100) + '%';
+            document.getElementById('hudEps').innerText = Math.round(params.epsilon * 100) + '%';
+        }
+        
+        resetAgent();
+    }
+}
+
+/* --- RENDER --- */
+function render() {
+    ctx.fillStyle = '#0f111a'; 
+    ctx.fillRect(0, 0, cvs.width, cvs.height);
+
+    // Find max visits for normalization
+    let maxVisits = 1;
+    for (let i = 0; i < COLS; i++) {
+        for (let j = 0; j < ROWS; j++) {
+            if (visitCount[i][j] > maxVisits) maxVisits = visitCount[i][j];
+        }
+    }
+
+    for (let i = 0; i < COLS; i++) {
+        for (let j = 0; j < ROWS; j++) {
+            let x = i * TILE_SIZE, y = j * TILE_SIZE;
+            let type = grid[i][j];
+
+            // Grid lines
+            ctx.strokeStyle = '#1a1d29'; 
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x, y, TILE_SIZE, TILE_SIZE);
+
+            // Wall
+            if (type === 1) { 
+                ctx.fillStyle = '#2b3040'; 
+                ctx.fillRect(x+1, y+1, TILE_SIZE-2, TILE_SIZE-2);
+                continue;
+            } 
+
+            // Entropy visualization (fading trails)
+            if (showEntropy && entropyMap[i][j] > 0.01) {
+                const intensity = entropyMap[i][j];
+                ctx.fillStyle = `rgba(0, 212, 255, ${intensity * 0.4})`;
+                ctx.fillRect(x+1, y+1, TILE_SIZE-2, TILE_SIZE-2);
+            }
+
+            // Breadcrumb trail - visited cells this episode
+            const cellKey = `${i},${j}`;
+            if (episodeVisited.has(cellKey) && type !== 1 && type !== 2) {
+                ctx.fillStyle = 'rgba(0, 212, 255, 0.15)';
+                ctx.fillRect(x+1, y+1, TILE_SIZE-2, TILE_SIZE-2);
+                // Small dot marker
+                ctx.fillStyle = 'rgba(0, 212, 255, 0.6)';
+                ctx.beginPath();
+                ctx.arc(x + TILE_SIZE - 8, y + 8, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Fire/Lava
+            if (type === 2) { 
+                ctx.fillStyle = 'rgba(255, 68, 85, 0.4)'; 
+                ctx.fillRect(x+1, y+1, TILE_SIZE-2, TILE_SIZE-2);
+                ctx.font = '18px Arial'; 
+                ctx.textAlign = 'center'; 
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🔥', x+TILE_SIZE/2, y+TILE_SIZE/2);
+            }
+
+            // Start position
+            if (i === startPos.x && j === startPos.y) {
+                ctx.font = '18px Arial'; 
+                ctx.textAlign = 'center'; 
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🚩', x+TILE_SIZE/2, y+TILE_SIZE/2);
+            }
+
+            // Goal position
+            if (i === goalPos.x && j === goalPos.y) {
+                ctx.fillStyle = 'rgba(0, 255, 170, 0.2)'; 
+                ctx.fillRect(x+1, y+1, TILE_SIZE-2, TILE_SIZE-2);
+                ctx.font = '18px Arial'; 
+                ctx.textAlign = 'center'; 
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🏆', x+TILE_SIZE/2, y+TILE_SIZE/2);
+            }
+
+            // Q-Value Visualizations
+            let qs = qTable[i][j];
+            let maxQ = Math.max(...qs);
+            let bestAction = qs.indexOf(maxQ);
+            
+            if (viewMode === 'heatmap') {
+                if (maxQ > 0) {
+                    let intensity = Math.min(maxQ / 100, 1);
+                    ctx.fillStyle = `rgba(0, 255, 170, ${intensity * 0.6})`;
+                    ctx.fillRect(x+1, y+1, TILE_SIZE-2, TILE_SIZE-2);
+                } else if (maxQ < -1) {
+                    let intensity = Math.min(Math.abs(maxQ) / 100, 1);
+                    ctx.fillStyle = `rgba(255, 68, 85, ${intensity * 0.4})`;
+                    ctx.fillRect(x+1, y+1, TILE_SIZE-2, TILE_SIZE-2);
+                }
+            } else if (viewMode === 'arrows') {
+                if (Math.abs(maxQ) > 0.1 && type !== 2) {
+                    drawArrow(x + TILE_SIZE/2, y + TILE_SIZE/2, bestAction, Math.min(Math.abs(maxQ)/50, 1));
+                }
+            } else if (viewMode === 'visits') {
+                // Visit count heatmap
+                const visitIntensity = visitCount[i][j] / maxVisits;
+                if (visitIntensity > 0.01) {
+                    ctx.fillStyle = `rgba(139, 92, 246, ${visitIntensity * 0.7})`;
+                    ctx.fillRect(x+1, y+1, TILE_SIZE-2, TILE_SIZE-2);
+                    if (visitCount[i][j] > 0 && visitIntensity > 0.1) {
+                        ctx.fillStyle = `rgba(255,255,255,${0.3 + visitIntensity * 0.7})`;
+                        ctx.font = '10px monospace';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(visitCount[i][j], x + TILE_SIZE/2, y + TILE_SIZE/2);
+                    }
+                }
+            } else if (viewMode === 'policy') {
+                // Show policy with colored arrows
+                if (Math.abs(maxQ) > 0.1 && type !== 2) {
+                    const color = maxQ > 0 ? '#00ffaa' : '#ff4455';
+                    drawPolicyArrow(x + TILE_SIZE/2, y + TILE_SIZE/2, bestAction, color);
+                }
+            }
+        }
+    }
+
+    // Draw trajectory on overlay
+    overlayCtx.clearRect(0, 0, overlayCvs.width, overlayCvs.height);
+    
+    if (showTrajectory && trajectory.length > 1) {
+        overlayCtx.strokeStyle = 'rgba(139, 92, 246, 0.6)';
+        overlayCtx.lineWidth = 2;
+        overlayCtx.lineCap = 'round';
+        overlayCtx.beginPath();
+        
+        for (let i = 0; i < trajectory.length; i++) {
+            const t = trajectory[i];
+            const alpha = (i / trajectory.length);
+            const px = t.x * TILE_SIZE + TILE_SIZE / 2;
+            const py = t.y * TILE_SIZE + TILE_SIZE / 2;
+            
+            if (i === 0) {
+                overlayCtx.moveTo(px, py);
+            } else {
+                overlayCtx.lineTo(px, py);
+            }
+        }
+        overlayCtx.stroke();
+
+        // Draw dots at each position
+        for (let i = 0; i < trajectory.length; i++) {
+            const t = trajectory[i];
+            const alpha = 0.3 + (i / trajectory.length) * 0.7;
+            overlayCtx.fillStyle = `rgba(139, 92, 246, ${alpha})`;
+            overlayCtx.beginPath();
+            overlayCtx.arc(
+                t.x * TILE_SIZE + TILE_SIZE / 2, 
+                t.y * TILE_SIZE + TILE_SIZE / 2, 
+                2 + (i / trajectory.length) * 2, 
+                0, Math.PI * 2
+            );
+            overlayCtx.fill();
+        }
+    }
+
+    // Draw particles
+    updateParticles();
+    drawParticles();
+
+    // Agent
+    ctx.fillStyle = '#00d4ff'; 
+    ctx.shadowColor = '#00d4ff'; 
+    ctx.shadowBlur = 15;
+    ctx.beginPath();
+    ctx.arc(agent.x * TILE_SIZE + TILE_SIZE/2, agent.y * TILE_SIZE + TILE_SIZE/2, TILE_SIZE/3, 0, Math.PI*2);
+    ctx.fill(); 
+    ctx.shadowBlur = 0;
+
+    // Update HUD
+    document.getElementById('hudEp').innerText = episodeCount;
+    document.getElementById('hudSteps').innerText = totalSteps;
+    document.getElementById('hudEpSteps').innerText = episodeSteps;
+    document.getElementById('hudEps').innerText = Math.round(params.epsilon * 100) + '%';
+    
+    const avgSteps = wins > 0 ? Math.round(totalWinSteps / wins) : '-';
+    document.getElementById('hudAvgSteps').innerText = avgSteps;
+
+    // Update stats occasionally
+    if (totalSteps % 100 === 0) updateStats();
+}
+
+function drawArrow(cx, cy, dir, alpha) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.2 + alpha*0.8})`;
+    ctx.beginPath();
+    const size = 8;
+    if(dir===0) { ctx.moveTo(cx, cy-size); ctx.lineTo(cx-size/2, cy+2); ctx.lineTo(cx+size/2, cy+2); }
+    if(dir===1) { ctx.moveTo(cx+size, cy); ctx.lineTo(cx-2, cy-size/2); ctx.lineTo(cx-2, cy+size/2); }
+    if(dir===2) { ctx.moveTo(cx, cy+size); ctx.lineTo(cx-size/2, cy-2); ctx.lineTo(cx+size/2, cy-2); }
+    if(dir===3) { ctx.moveTo(cx-size, cy); ctx.lineTo(cx+2, cy-size/2); ctx.lineTo(cx+2, cy+size/2); }
+    ctx.fill();
+}
+
+function drawPolicyArrow(cx, cy, dir, color) {
+    ctx.fillStyle = color;
+    ctx.font = 'bold 16px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ACTION_ARROWS[dir], cx, cy);
+}
+
+function updateStats() {
+    document.getElementById('statEpisodes').innerText = episodeCount;
+    document.getElementById('statWins').innerText = wins;
+    document.getElementById('statDeaths').innerText = deaths;
+    const winRate = episodeCount > 0 ? Math.round((wins / episodeCount) * 100) : 0;
+    document.getElementById('statWinRate').innerText = winRate + '%';
+    document.getElementById('statBacktracks').innerText = totalBacktracks;
+    const avgEfficiency = pathEfficiencyCount > 0 ? (pathEfficiencySum / pathEfficiencyCount * 100).toFixed(0) + '%' : '-';
+    document.getElementById('statEfficiency').innerText = avgEfficiency;
+
+    // Draw learning curve
+    drawChart();
+}
+
+function drawChart() {
+    chartCtx.fillStyle = '#0a0c12';
+    chartCtx.fillRect(0, 0, chartCvs.width, chartCvs.height);
+
+    if (rewardHistory.length < 2) return;
+
+    // Calculate moving average
+    const windowSize = 10;
+    const smoothed = [];
+    for (let i = 0; i < rewardHistory.length; i++) {
+        let sum = 0, count = 0;
+        for (let j = Math.max(0, i - windowSize); j <= i; j++) {
+            sum += rewardHistory[j];
+            count++;
+        }
+        smoothed.push(sum / count);
+    }
+
+    // Draw line
+    chartCtx.strokeStyle = '#00ffaa';
+    chartCtx.lineWidth = 2;
+    chartCtx.beginPath();
+
+    for (let i = 0; i < smoothed.length; i++) {
+        const x = (i / (rewardHistory.length - 1)) * chartCvs.width;
+        const y = chartCvs.height - smoothed[i] * chartCvs.height * 0.9 - 2;
+        if (i === 0) chartCtx.moveTo(x, y);
+        else chartCtx.lineTo(x, y);
+    }
+    chartCtx.stroke();
+
+    // Draw area under curve
+    chartCtx.lineTo(chartCvs.width, chartCvs.height);
+    chartCtx.lineTo(0, chartCvs.height);
+    chartCtx.closePath();
+    chartCtx.fillStyle = 'rgba(0, 255, 170, 0.1)';
+    chartCtx.fill();
+}
+
+/* --- LOOP & UI --- */
+function loop() {
+    if (!isPaused) {
+        let loops = isWarpSpeed ? 2500 : params.speed;
+        for (let i = 0; i < loops; i++) step();
+    }
+    render();
+    animationId = requestAnimationFrame(loop);
+}
+
+function togglePlay() {
+    isPaused = !isPaused;
+    let btn = document.getElementById('btnPlay');
+    btn.innerHTML = isPaused ? "▶ Resume" : "⏸ Pause";
+    btn.classList.toggle('primary', !isPaused);
+    btn.classList.toggle('active', isPaused);
+}
+
+function stepSim() {
+    isPaused = true;
+    document.getElementById('btnPlay').innerHTML = "▶ Resume";
+    document.getElementById('btnPlay').classList.remove('primary');
+    document.getElementById('btnPlay').classList.add('active');
+    step(); 
+    render();
+}
+
+function toggleWarp() {
+    isWarpSpeed = document.getElementById('warpToggle').checked;
+}
+
+function toggleEntropy() {
+    showEntropy = document.getElementById('entropyToggle').checked;
+}
+
+function toggleTrajectory() {
+    showTrajectory = document.getElementById('trajectoryToggle').checked;
+    if (!showTrajectory) trajectory = [];
+}
+
+function toggleParticles() {
+    showParticles = document.getElementById('particleToggle').checked;
+}
+
+function toggleSection(header) {
+    header.classList.toggle('collapsed');
+    const content = header.nextElementSibling;
+    content.classList.toggle('collapsed');
+}
+
+function updateParam(key, val) {
+    if (key === 'epsilon') { 
+        params.epsilon = val / 100; 
+        document.getElementById('valEps').innerText = val + '%'; 
+        document.getElementById('hudEps').innerText = val + '%';
+    }
+    if (key === 'alpha') { 
+        params.alpha = val / 100; 
+        document.getElementById('valAlpha').innerText = params.alpha.toFixed(2); 
+    }
+    if (key === 'gamma') { 
+        params.gamma = val / 100; 
+        document.getElementById('valGamma').innerText = params.gamma.toFixed(2); 
+    }
+    if (key === 'speed') { 
+        params.speed = parseInt(val); 
+        document.getElementById('valSpeed').innerText = val + ' steps/frame'; 
+    }
+    if (key === 'decay') {
+        params.entropyDecay = val / 1000;
+        document.getElementById('valDecay').innerText = params.entropyDecay.toFixed(3);
+    }
+}
+
+function setBrush(b) {
+    brush = b;
+    document.querySelectorAll('[id^="b_"]').forEach(btn => btn.classList.remove('active'));
+    let el = document.getElementById('b_' + b);
+    if(el) el.classList.add('active');
+}
+
+function toggleView(mode) {
+    viewMode = mode;
+    document.querySelectorAll('[id^="v_"]').forEach(btn => btn.classList.remove('active'));
+    document.getElementById('v_' + mode).classList.add('active');
+}
+
+// Interaction
+let isDrawing = false;
+cvs.addEventListener('mousedown', e => { isDrawing = true; handleInteraction(e); });
+cvs.addEventListener('mousemove', e => { handleInspector(e); if(isDrawing) handleInteraction(e); });
+cvs.addEventListener('mouseup', () => isDrawing = false);
+cvs.addEventListener('mouseleave', () => { isDrawing = false; inspector.style.display = 'none'; });
+
+function handleInteraction(e) {
+    let r = cvs.getBoundingClientRect();
+    let x = Math.floor((e.clientX - r.left) / TILE_SIZE);
+    let y = Math.floor((e.clientY - r.top) / TILE_SIZE);
+    if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return;
+
+    if (brush === 'start') { 
+        startPos = {x,y}; 
+        grid[x][y] = 0;
+        resetAgent(); 
+    }
+    else if (brush === 'goal') { 
+        goalPos = {x,y}; 
+        grid[x][y] = 0;
+    }
+    else {
+        if((x===startPos.x && y===startPos.y) || (x===goalPos.x && y===goalPos.y)) return;
+        if (brush === 'wall') grid[x][y] = 1;
+        else if (brush === 'fire') grid[x][y] = 2;
+        else if (brush === 'clear') grid[x][y] = 0;
+        for(let k=0; k<4; k++) qTable[x][y][k] = 0;
+        visitCount[x][y] = 0;
+        entropyMap[x][y] = 0;
+    }
+    render();
+}
+
+function handleInspector(e) {
+    let r = cvs.getBoundingClientRect();
+    let x = Math.floor((e.clientX - r.left) / TILE_SIZE);
+    let y = Math.floor((e.clientY - r.top) / TILE_SIZE);
+    
+    if (x >= 0 && x < COLS && y >= 0 && y < ROWS) {
+        inspector.style.display = 'block';
+        inspector.style.left = (e.clientX + 15) + 'px';
+        inspector.style.top = (e.clientY + 15) + 'px';
+        
+        let qs = qTable[x][y];
+        let max = Math.max(...qs);
+        let bestIdx = qs.indexOf(max);
+        
+        const format = (v, idx) => {
+            let s = v.toFixed(1);
+            return (idx === bestIdx && v !== 0) ? `<span class="best-action">${s}</span>` : s;
+        };
+        
+        document.getElementById('qUp').innerHTML = format(qs[0], 0);
+        document.getElementById('qRight').innerHTML = format(qs[1], 1);
+        document.getElementById('qDown').innerHTML = format(qs[2], 2);
+        document.getElementById('qLeft').innerHTML = format(qs[3], 3);
+        document.getElementById('qVisits').innerText = visitCount[x][y];
+        document.getElementById('qBest').innerText = max !== 0 ? ACTIONS[bestIdx].name : '-';
+    }
+}
+
+// Keyboard shortcuts
+window.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'p') {
+        e.preventDefault();
+        togglePlay();
+    }
+    if (e.key === 's') stepSim();
+    if (e.key === 'r') resetAgent();
+    if (e.key === 'w') {
+        document.getElementById('warpToggle').checked = !document.getElementById('warpToggle').checked;
+        toggleWarp();
+    }
+});
+
+init();
+</script>
+</body>
+</html>

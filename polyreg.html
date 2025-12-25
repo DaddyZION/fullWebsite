@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bias-Variance Playground</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --accent: #f59e0b; /* Amber */
+            --accent-glow: rgba(245, 158, 11, 0.2);
+            --text: #e2e8f0;
+            --chart-bar: #38bdf8;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        h1 { margin: 15px 0 5px 0; color: var(--accent); letter-spacing: 1px; }
+        .subtitle { color: #94a3b8; font-size: 0.9rem; margin-bottom: 20px; }
+
+        .main-container {
+            display: flex;
+            gap: 20px;
+            height: 80vh;
+            width: 95vw;
+            max-width: 1200px;
+        }
+
+        /* LEFT: VISUALIZATION */
+        .viz-column {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .canvas-wrapper {
+            background: var(--panel);
+            border-radius: 8px;
+            padding: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            flex: 1;
+            position: relative;
+        }
+
+        canvas {
+            background: #000;
+            border-radius: 4px;
+            cursor: crosshair;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* WEIGHTS CHART */
+        .chart-wrapper {
+            height: 150px;
+            background: var(--panel);
+            border-radius: 8px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+        }
+        .bars-container {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-around;
+            height: 100%;
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+        }
+        .bar-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+        }
+        .bar {
+            width: 60%;
+            background: var(--chart-bar);
+            transition: height 0.2s, background 0.2s;
+            border-radius: 2px 2px 0 0;
+            min-height: 1px;
+        }
+        .bar-label { font-size: 0.7rem; color: #64748b; margin-top: 4px; }
+        .bar-val { font-size: 0.7rem; color: #fff; margin-bottom: 2px; }
+
+        /* RIGHT: CONTROLS */
+        .controls-column {
+            flex: 1;
+            background: var(--panel);
+            padding: 20px;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+        }
+
+        .control-group { border-bottom: 1px solid #334155; padding-bottom: 15px; }
+        .control-group:last-child { border: none; }
+        
+        label { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; margin-bottom: 8px; }
+        .val-disp { color: var(--accent); font-family: monospace; }
+        
+        input[type="range"] { width: 100%; accent-color: var(--accent); margin-bottom: 5px; }
+        .range-desc { font-size: 0.75rem; color: #64748b; font-style: italic; }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #334155;
+            color: #fff;
+            border: 1px solid #475569;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+            margin-bottom: 8px;
+        }
+        button:hover { background: #475569; }
+        button.primary { background: var(--accent); color: #000; border: none; }
+        button.primary:hover { filter: brightness(1.1); }
+
+        .eqn-box {
+            font-family: 'Courier New', monospace;
+            background: #0f172a;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            color: #94a3b8;
+            word-wrap: break-word;
+            line-height: 1.4;
+            border-left: 3px solid var(--accent);
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <ul class="nav-links">
+            <li><a href="index.html">← Back to Home</a></li>
+            <li><a href="gradient.html">Gradient Descent</a></li>
+            <li><a href="NN%20visualiser.html">NN Visualizer</a></li>
+            <li><a href="compre.html">Neural Symphony</a></li>
+        </ul>
+    </nav>
+
+    <div style="padding-top: 60px;">
+    <h1>Bias-Variance Playground</h1>
+    <div class="subtitle">Polynomial Regression: Visualizing Overfitting vs. Regularization</div>
+
+    <div class="main-container">
+        
+        <div class="viz-column">
+            <div class="canvas-wrapper">
+                <canvas id="mainCanvas"></canvas>
+                <div style="position: absolute; top: 15px; left: 15px; font-size: 0.8rem; color: #64748b;">
+                    LEFT CLICK: Add Points<br>
+                    RIGHT CLICK: Remove Nearest
+                </div>
+            </div>
+
+            <div class="chart-wrapper">
+                <div style="font-size: 0.8rem; font-weight: bold; color: #94a3b8; margin-bottom: 10px;">
+                    Model Coefficients (Weights Magnitude)
+                </div>
+                <div class="bars-container" id="barsContainer">
+                    </div>
+                <div style="text-align: center; font-size: 0.7rem; color: #64748b; margin-top:5px;">
+                    Small Weights = Simple Model | Huge Weights = Overfitting
+                </div>
+            </div>
+        </div>
+
+        <div class="controls-column">
+            
+            <div class="eqn-box" id="eqnDisplay">
+                y = w0 + w1*x
+            </div>
+
+            <div class="control-group">
+                <label>Polynomial Degree (Complexity) <span class="val-disp" id="dispDeg">1</span></label>
+                <input type="range" min="1" max="15" value="1" id="sliderDeg" oninput="updateParams()">
+                <div class="range-desc" id="descDeg">Linear (Underfitting)</div>
+            </div>
+
+            <div class="control-group">
+                <label>Regularization (Lambda λ) <span class="val-disp" id="dispReg">0</span></label>
+                <input type="range" min="0" max="0.1" step="0.0001" value="0" id="sliderReg" oninput="updateParams()">
+                <div class="range-desc">Higher λ = Smoother line (Penalizes complexity)</div>
+            </div>
+
+            <div class="control-group">
+                <label>Learning Rate (α) <span class="val-disp" id="dispLR">0.1</span></label>
+                <input type="range" min="0.01" max="0.5" step="0.01" value="0.1" id="sliderLR" oninput="updateParams()">
+            </div>
+
+            <div class="control-group">
+                <button class="primary" onclick="generateSineData()">🌊 Generate Sine Wave</button>
+                <button onclick="generateRandomData()">🎲 Generate Random Noise</button>
+                <button onclick="clearData()" style="color:#f43f5e; border-color:#882222;">🗑️ Clear Data</button>
+            </div>
+
+            <div style="margin-top: auto; font-size: 0.8rem; color: #64748b;">
+                <strong>Current Loss (MSE):</strong> <span id="dispLoss" style="color:#fff">0.0000</span>
+            </div>
+        </div>
+    </div>
+
+<script>
+/* --- MATH ENGINE --- */
+// Using Gradient Descent for Polynomial Regression with L2 Regularization (Ridge)
+
+let points = [];
+let weights = []; // [w0, w1, w2, ... wn]
+let degree = 1;
+let lambda = 0;
+let learningRate = 0.1;
+let isTraining = true;
+
+// DOM Elements
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+const barsContainer = document.getElementById('barsContainer');
+
+// Canvas scaling
+let width, height;
+
+function resize() {
+    width = canvas.parentElement.clientWidth;
+    height = canvas.parentElement.clientHeight;
+    canvas.width = width;
+    canvas.height = height;
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* --- INITIALIZATION --- */
+function init() {
+    generateSineData();
+    resetWeights();
+    loop();
+}
+
+function resetWeights() {
+    weights = new Array(degree + 1).fill(0);
+}
+
+function generateSineData() {
+    points = [];
+    for(let i=0; i<15; i++) {
+        let x = i / 14; // 0 to 1
+        // Sine wave with some noise
+        let y = 0.5 + 0.35 * Math.sin(x * Math.PI * 2) + (Math.random()-0.5)*0.1;
+        points.push({x, y});
+    }
+    resetWeights();
+}
+
+function generateRandomData() {
+    points = [];
+    for(let i=0; i<15; i++) {
+        points.push({
+            x: Math.random(),
+            y: Math.random()
+        });
+    }
+    resetWeights();
+}
+
+function clearData() { points = []; resetWeights(); }
+
+/* --- TRAINING LOOP --- */
+function predict(x) {
+    let y = 0;
+    for(let i=0; i<weights.length; i++) {
+        y += weights[i] * Math.pow(x, i);
+    }
+    return y;
+}
+
+function trainStep() {
+    if(points.length === 0) return 0;
+
+    let gradients = new Array(weights.length).fill(0);
+    let totalError = 0;
+
+    // 1. Calculate Gradients based on Data
+    for(let p of points) {
+        let y_pred = predict(p.x);
+        let error = y_pred - p.y;
+        totalError += error * error;
+
+        // d/dw = error * x^power
+        for(let j=0; j<weights.length; j++) {
+            gradients[j] += error * Math.pow(p.x, j);
+        }
+    }
+
+    // Average gradients
+    for(let j=0; j<gradients.length; j++) {
+        gradients[j] /= points.length;
+    }
+
+    // 2. Apply L2 Regularization (Ridge)
+    // Penalty term added to cost: λ * sum(w^2)
+    // Derivative of penalty: 2 * λ * w
+    // We DON'T regularize the bias term (w0) usually
+    for(let j=1; j<weights.length; j++) {
+        gradients[j] += 2 * lambda * weights[j]; 
+    }
+
+    // 3. Update Weights
+    for(let j=0; j<weights.length; j++) {
+        weights[j] -= learningRate * gradients[j];
+    }
+
+    return totalError / points.length;
+}
+
+/* --- UI UPDATES --- */
+function updateParams() {
+    let d = parseInt(document.getElementById('sliderDeg').value);
+    if(d !== degree) {
+        degree = d;
+        resetWeights(); // Reset on degree change to avoid exploding gradients
+        
+        // Update Description Text
+        let txt = "Linear";
+        if(d===2) txt="Quadratic";
+        if(d>2 && d<6) txt="Polynomial (Flexible)";
+        if(d>=6) txt="High Complexity (Prone to Overfitting)";
+        document.getElementById('descDeg').innerText = txt;
+    }
+
+    lambda = parseFloat(document.getElementById('sliderReg').value);
+    learningRate = parseFloat(document.getElementById('sliderLR').value);
+
+    document.getElementById('dispDeg').innerText = degree;
+    document.getElementById('dispReg').innerText = lambda.toFixed(4);
+    document.getElementById('dispLR').innerText = learningRate.toFixed(2);
+}
+
+function renderBars() {
+    // Find max weight for scaling (ignore w0 usually as it can be offset)
+    let maxW = 0;
+    for(let i=1; i<weights.length; i++) maxW = Math.max(maxW, Math.abs(weights[i]));
+    if(maxW < 1) maxW = 1;
+
+    let html = '';
+    for(let i=0; i<weights.length; i++) {
+        let w = weights[i];
+        let h = (Math.abs(w) / maxW) * 80; // % height relative to max
+        if(h > 100) h = 100; // Cap
+        
+        // Color: Red if negative, Blue if positive
+        let color = w >= 0 ? '#38bdf8' : '#f43f5e';
+        
+        html += `
+            <div class="bar-group">
+                <div class="bar-val">${w.toFixed(2)}</div>
+                <div class="bar" style="height:${h}%; background:${color};"></div>
+                <div class="bar-label">w${i}</div>
+            </div>
+        `;
+    }
+    barsContainer.innerHTML = html;
+}
+
+function renderEqn() {
+    let html = "y = ";
+    for(let i=0; i<weights.length; i++) {
+        let w = weights[i].toFixed(2);
+        let sign = w >= 0 ? " + " : " - ";
+        if(i===0) html += `${w}`;
+        else html += `${sign}${Math.abs(w)}x<sup>${i}</sup>`;
+    }
+    document.getElementById('eqnDisplay').innerHTML = html;
+}
+
+function draw() {
+    // Clear
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0,0,width,height);
+
+    // Draw Grid
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for(let i=0; i<=10; i++) {
+        let x = (i/10)*width;
+        ctx.moveTo(x, 0); ctx.lineTo(x, height);
+        let y = (i/10)*height;
+        ctx.moveTo(0, y); ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+
+    // Draw Curve
+    ctx.beginPath();
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 3;
+    for(let px=0; px<=width; px+=2) {
+        let x = px / width; // Normalize 0-1
+        let y = predict(x);
+        let py = height - (y * height); // Flip Y
+        if(px===0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Draw Points
+    for(let p of points) {
+        let px = p.x * width;
+        let py = height - (p.y * height);
+        
+        ctx.beginPath();
+        ctx.arc(px, py, 6, 0, Math.PI*2);
+        ctx.fillStyle = '#fff';
+        ctx.shadowColor = '#000';
+        ctx.shadowBlur = 5;
+        ctx.fill();
+    }
+}
+
+function loop() {
+    // Train heavily per frame for responsiveness
+    let loss = 0;
+    for(let i=0; i<50; i++) {
+        loss = trainStep();
+    }
+    
+    document.getElementById('dispLoss').innerText = loss.toFixed(5);
+    
+    draw();
+    
+    // UI Updates (throttled slightly visually)
+    renderBars();
+    renderEqn();
+    
+    requestAnimationFrame(loop);
+}
+
+// Interaction
+canvas.addEventListener('mousedown', e => {
+    let r = canvas.getBoundingClientRect();
+    let x = (e.clientX - r.left) / width;
+    let y = 1 - ((e.clientY - r.top) / height);
+    
+    if(e.button === 2) {
+        // Right click remove
+        points.sort((a,b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+        points.shift();
+    } else {
+        points.push({x, y});
+    }
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+init();
+
+</script>
+</div>
+</body>
+</html>

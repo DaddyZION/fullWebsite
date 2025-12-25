@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Portal Maze AI - Multidimensional Q-Learning</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+            --bg: #0f111a;
+            --panel: #1a1d29;
+            --accent: #00ff88;
+            --accent-dim: rgba(0, 255, 136, 0.1);
+            --danger: #ff4455;
+            --success: #00ff88;
+            --warn: #f59e0b;
+            --purple: #8b5cf6;
+            --cyan: #00d4ff;
+            --text: #e0e6ed;
+            --text-dim: #94a3b8;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 340px;
+            background: var(--panel);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            box-shadow: 4px 0 20px rgba(0,0,0,0.3);
+            overflow-y: auto;
+            z-index: 10;
+            border-right: 1px solid #2a2f3a;
+        }
+
+        .main-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #1a1d29 0%, #0f111a 100%);
+        }
+
+        h1 { margin: 0; font-size: 1.5rem; letter-spacing: 1px; color: var(--accent); }
+        h3 { margin: 0 0 10px 0; font-size: 0.8rem; text-transform: uppercase; color: var(--text-dim); border-bottom: 1px solid #333; padding-bottom: 5px; letter-spacing: 1px; }
+
+        .control-group { margin-bottom: 5px; }
+        .control-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 5px; }
+        
+        input[type=range] { width: 100%; cursor: pointer; accent-color: var(--accent); }
+        
+        button {
+            background: #2b3040;
+            border: 1px solid #3f465a;
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.8rem;
+        }
+        button:hover { background: #3f465a; border-color: var(--text-dim); }
+        button.primary { background: var(--accent); color: #000; border: none; }
+        button.primary:hover { background: #33ffaa; }
+        button.danger { color: var(--danger); border-color: #552222; }
+        button.danger:hover { background: var(--danger); color: #fff; }
+        button.active { background: var(--success); color: #000; border: none; }
+
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-full { width: 100%; margin-top: 5px; }
+
+        /* TOGGLE BOX */
+        .toggle-box {
+            background: #151822;
+            border: 1px solid #2a2f3a;
+            padding: 10px 12px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .toggle-box.cyan { background: #0f1520; border-color: #1a3040; }
+        .toggle-box.green { background: #0f1a15; border-color: #1a3d2e; }
+        .toggle-box.purple { background: #150f20; border-color: #2d1a40; }
+        .toggle-box.orange { background: #1a1510; border-color: #3a2d1a; }
+        
+        .toggle-label {
+            display: flex;
+            flex-direction: column;
+        }
+        .toggle-label span:first-child { font-weight: bold; font-size: 0.8rem; }
+        .toggle-label span:last-child { font-size: 0.65rem; color: #556; margin-top: 2px; }
+        .toggle-box.cyan .toggle-label span:last-child { color: #558; }
+        .toggle-box.purple .toggle-label span:last-child { color: #858; }
+        .toggle-box.orange .toggle-label span:last-child { color: #885; }
+        .toggle-box.green .toggle-label span:last-child { color: #585; }
+
+        /* TOGGLE SWITCH */
+        .toggle-switch {
+            position: relative; display: inline-block; width: 40px; height: 20px; flex-shrink: 0;
+        }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #3f465a; transition: .4s; border-radius: 20px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px;
+            background-color: white; transition: .4s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--success); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        /* CANVAS */
+        .canvas-container {
+            position: relative;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: crosshair;
+        }
+        #gameCanvas {
+            background: #000;
+            display: block;
+        }
+
+        /* HUD OVERLAY */
+        .hud-overlay {
+            position: absolute; top: 20px;
+            background: rgba(15, 17, 26, 0.9);
+            padding: 10px 20px; border-radius: 20px; border: 1px solid #333;
+            display: flex; gap: 20px; backdrop-filter: blur(4px);
+            z-index: 20;
+        }
+        .hud-item { display: flex; flex-direction: column; align-items: center; }
+        .hud-label { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; }
+        .hud-val { font-family: 'Courier New', monospace; font-weight: bold; font-size: 1rem; }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .stat-box {
+            background: #0a0c12;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            border: 1px solid #222;
+        }
+        .stat-box .value {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--accent);
+            font-family: 'Courier New', monospace;
+        }
+        .stat-box .label {
+            font-size: 0.6rem;
+            color: #666;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+        .stat-box.purple .value { color: var(--purple); }
+        .stat-box.cyan .value { color: var(--cyan); }
+        .stat-box.success .value { color: var(--success); }
+        .stat-box.danger .value { color: var(--danger); }
+        .stat-box.warn .value { color: var(--warn); }
+
+        /* Q-Values display */
+        .q-display {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+            margin-top: 10px;
+        }
+        .q-item {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 4px;
+            padding: 6px;
+            text-align: center;
+            font-size: 0.7rem;
+        }
+        .q-item .dir { color: var(--text-dim); font-size: 0.65rem; }
+        .q-item .val { 
+            font-family: monospace; 
+            font-weight: bold;
+            margin-top: 2px;
+        }
+        .q-item.best { border-color: var(--success); background: rgba(0, 255, 136, 0.1); }
+        .q-item.best .val { color: var(--success); }
+
+        /* Chart */
+        .chart-container {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 10px;
+            margin-top: 10px;
+            height: 80px;
+        }
+        .chart-container canvas { width: 100%; height: 100%; }
+
+        /* Tool buttons */
+        .tool-btn { transition: all 0.2s; }
+        .tool-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+        
+        /* Portal placement indicator */
+        .portal-pending {
+            position: fixed;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(139, 92, 246, 0.9);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            z-index: 100;
+            display: none;
+        }
+        .portal-pending.show { display: block; }
+
+        /* Section headers */
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            padding: 5px 0;
+            user-select: none;
+        }
+        .section-header:hover { opacity: 0.8; }
+        .collapse-icon { transition: transform 0.3s; }
+        .section-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+        .section-content {
+            max-height: 500px;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .section-content.collapsed { max-height: 0; }
+
+        .legend {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-top: 10px;
+            font-size: 0.8rem;
+            color: var(--text-dim);
+        }
+        .legend-item { display: flex; align-items: center; gap: 5px; }
+        .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+        /* Floating notifications */
+        .notification {
+            position: absolute;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.3s;
+            z-index: 100;
+            bottom: 20px;
+        }
+        .notification.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .notification.success { background: var(--success); color: #000; }
+        .notification.danger { background: var(--danger); color: #fff; }
+
+    </style>
+</head>
+<body>
+    <nav style="position: fixed; top: 0; left: 0; right: 0; z-index: 1000; pointer-events: none;">
+    </nav>
+
+    <div class="sidebar">
+        <div>
+            <h1>PORTAL MAZE</h1>
+            <div style="font-size: 0.8rem; color: var(--text-dim);">Multidimensional Q-Learning</div>
+        </div>
+
+        <div class="control-group">
+            <h3>Simulation</h3>
+            <div class="btn-grid">
+                <button id="btnPlay" class="primary" onclick="togglePlay()">⏸ Pause</button>
+                <button onclick="stepSim()">⏯ Step</button>
+            </div>
+            <button class="btn-full danger" onclick="resetAgent()">↻ Reset Agent Position</button>
+            
+            <div style="margin-top: 12px; background: #111; padding: 12px; border-radius: 6px; border: 1px solid #222;">
+                <div class="control-row">
+                    <span>Speed</span>
+                    <span id="speedVal" class="insp-val">Max</span>
+                </div>
+                <input type="range" id="speedSlider" min="1" max="60" value="60">
+                
+                <div class="toggle-box green" style="margin-top:10px; margin-bottom:0;">
+                    <div class="toggle-label">
+                        <span style="color:var(--success)">⚡ WARP SPEED</span>
+                        <span>Skip rendering for fast training</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="warpToggle">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🎨 Visualizations</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 500px;">
+                <div class="toggle-box cyan" style="margin-top:10px;">
+                    <div class="toggle-label">
+                        <span style="color:var(--accent)">🌊 ENTROPY TRAILS</span>
+                        <span>Paths fade based on visit frequency</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="entropyToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-box purple">
+                    <div class="toggle-label">
+                        <span style="color:var(--purple)">🔮 TRAJECTORY</span>
+                        <span>Show recent path taken</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="trajectoryToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-box orange">
+                    <div class="toggle-label">
+                        <span style="color:var(--warn)">✨ PARTICLES</span>
+                        <span>Visual effects on events</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="particleToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="control-row" style="margin-top:10px;">
+                    <span>Entropy Decay Rate</span>
+                    <span id="valDecay" class="insp-val">0.999</span>
+                </div>
+                <input type="range" min="990" max="1000" value="999" step="1" oninput="updateParam('decay', this.value)">
+                <div style="font-size:0.65rem; color:#555; margin-top:2px;">Higher = trails persist longer</div>
+
+                <div class="btn-grid" style="margin-top:12px;">
+                    <button onclick="toggleView('arrows')" id="v_arrows" class="active">➤ Arrows</button>
+                    <button onclick="toggleView('heatmap')" id="v_heatmap">▒ Q-Heat</button>
+                    <button onclick="toggleView('visits')" id="v_visits">👁 Visits</button>
+                    <button onclick="toggleView('policy')" id="v_policy">🎯 Policy</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🧠 Learning Parameters</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 300px;">
+                <div class="control-row" style="margin-top:10px;">
+                    <span>Exploration (ε)</span> <span id="epsilonVal" class="insp-val">10%</span>
+                </div>
+                <input type="range" id="epsilonSlider" min="0" max="100" value="10">
+                
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Learning Rate (α)</span> <span id="alphaVal" class="insp-val">0.1</span>
+                </div>
+                <input type="range" id="alphaSlider" min="1" max="100" value="10">
+                
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Discount (γ)</span> <span id="gammaVal" class="insp-val">0.9</span>
+                </div>
+                <input type="range" id="gammaSlider" min="50" max="99" value="90">
+
+                <div class="toggle-box green" style="margin-top:10px; margin-bottom:0;">
+                    <div class="toggle-label">
+                        <span style="color:var(--success)">📉 AUTO ε-DECAY</span>
+                        <span>Reduce exploration over time</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="autoDecayToggle">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🗺️ Map Tools</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 300px;">
+                <button class="btn-full" style="background: #663399; border-color: #8855bb; color: white; margin-top:10px;" id="newMapBtn">
+                    🎲 Randomize Map
+                </button>
+
+                <div class="btn-grid" style="margin-top:10px; grid-template-columns: 1fr 1fr 1fr;">
+                    <button onclick="setBrush('wall')" id="b_wall" class="tool-btn">🧱</button>
+                    <button onclick="setBrush('clear')" id="b_clear" class="tool-btn">🧹</button>
+                    <button onclick="setBrush('portal')" id="b_portal" class="tool-btn">🌀</button>
+                </div>
+                <div class="btn-grid" style="margin-top:8px;">
+                    <button onclick="setBrush('start')" id="b_start" class="tool-btn">🚩 Start</button>
+                    <button onclick="setBrush('goal')" id="b_goal" class="tool-btn">🏆 Goal</button>
+                </div>
+                <button class="btn-full danger" id="clearMapBtn">🗑️ Clear Map</button>
+            </div>
+        </div>
+
+        <div style="margin-top:auto;">
+            <h3>Session Stats</h3>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="value" id="episodeCount">0</div>
+                    <div class="label">Episodes</div>
+                </div>
+                <div class="stat-box success">
+                    <div class="value" id="statWins">0</div>
+                    <div class="label">Wins</div>
+                </div>
+                <div class="stat-box danger">
+                    <div class="value" id="statDeaths">0</div>
+                    <div class="label">Deaths</div>
+                </div>
+                <div class="stat-box warn">
+                    <div class="value" id="statWinRate">0%</div>
+                    <div class="label">Win Rate</div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="rewardChart" width="280" height="60"></canvas>
+            </div>
+            <div style="font-size:0.6rem; color:#555; text-align:center; margin-top:4px;">Episode Rewards (last 50)</div>
+            
+            <button class="btn-full danger" style="margin-top:10px;" id="resetBtn">☢️ WIPE BRAIN</button>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <div class="hud-overlay">
+            <div class="hud-item">
+                <div class="hud-label">Reward</div>
+                <div class="hud-val" id="hudReward" style="color: var(--success)">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Steps</div>
+                <div class="hud-val" id="hudSteps">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Layer</div>
+                <div class="hud-val" id="hudLayer" style="color: var(--cyan)">1</div>
+            </div>
+        </div>
+
+        <div class="legend">
+            <div class="legend-item"><div class="dot" style="background: #fff;"></div> Agent</div>
+            <div class="legend-item"><div class="dot" style="background: #00ff88;"></div> Goal</div>
+            <div class="legend-item"><div class="dot" style="background: #374151;"></div> Wall</div>
+            <div class="legend-item"><div class="dot" style="background: #00d4ff;"></div> Portal</div>
+        </div>
+        <div style="font-size: 0.65rem; color: #555; margin-top: 5px;">
+            Shortcuts: Space=Pause, R=Reset, W=Warp, 1-4=Views
+        </div>
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="960" height="360"></canvas>
+        </div>
+        <div class="portal-pending" id="portalPending">🌀 Click another cell to complete portal link</div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const CONFIG = {
+            gridSize: 10,
+            cellSize: 28,
+            gap: 2,
+            layers: 3,
+            layerGap: 20
+        };
+
+        // --- GAME STATE ---
+        let state = {
+            map: [], // 3D array [layer][y][x]
+            agent: { l: 0, x: 0, y: 0 },
+            goal: { l: 2, x: 9, y: 9 },
+            portals: [], // Array of {l, x, y, targetL, targetX, targetY, color}
+            episode: 0,
+            steps: 0,
+            totalReward: 0,
+            bestReward: -Infinity,
+            history: [],
+            isTraining: true,
+            speed: 60,
+            warp: false,
+            running: true,
+            particles: [],
+            
+            // New Stats
+            wins: 0,
+            deaths: 0,
+            
+            // Visualizations
+            entropyMap: [], // 3D array
+            trajectory: [], // Array of {l, x, y}
+            visitCount: [], // 3D array
+            viewMode: 'arrows', // arrows, heatmap, visits, policy
+            brush: 'wall', // wall, clear, start, goal, portal
+            portalStart: null // For placing portals
+        };
+
+        // --- Q-LEARNING ---
+        let qTable = {}; // Key: "l,x,y", Value: [up, right, down, left]
+        let params = {
+            epsilon: 0.1,
+            alpha: 0.1,
+            gamma: 0.9,
+            entropyDecay: 0.999,
+            autoDecay: false
+        };
+
+        const ACTIONS = [
+            { dx: 0, dy: -1 }, // Up
+            { dx: 1, dy: 0 },  // Right
+            { dx: 0, dy: 1 },  // Down
+            { dx: -1, dy: 0 }  // Left
+        ];
+
+        // --- INITIALIZATION ---
+        function init() {
+            generateMap();
+            resetAgent();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function generateMap() {
+            state.map = [];
+            state.portals = [];
+            state.entropyMap = [];
+            state.visitCount = [];
+            
+            for (let l = 0; l < CONFIG.layers; l++) {
+                let layer = [];
+                let entLayer = [];
+                let visLayer = [];
+                for (let y = 0; y < CONFIG.gridSize; y++) {
+                    let row = [];
+                    let entRow = [];
+                    let visRow = [];
+                    for (let x = 0; x < CONFIG.gridSize; x++) {
+                        row.push(0); 
+                        entRow.push(0);
+                        visRow.push(0);
+                    }
+                    layer.push(row);
+                    entLayer.push(entRow);
+                    visLayer.push(visRow);
+                }
+                state.map.push(layer);
+                state.entropyMap.push(entLayer);
+                state.visitCount.push(visLayer);
+            }
+
+            // Random walls
+            for (let l = 0; l < CONFIG.layers; l++) {
+                for (let i = 0; i < 25; i++) { 
+                    let rx = Math.floor(Math.random() * CONFIG.gridSize);
+                    let ry = Math.floor(Math.random() * CONFIG.gridSize);
+                    if ((l === 0 && rx === 0 && ry === 0) || (l === CONFIG.layers-1 && rx === CONFIG.gridSize-1 && ry === CONFIG.gridSize-1)) continue;
+                    state.map[l][ry][rx] = 1;
+                }
+            }
+
+            // Add Portals
+            addPortal(0, 1, '#00d4ff');
+            addPortal(1, 2, '#8b5cf6');
+            addPortal(0, 2, '#ff00ff');
+            
+            // Ensure start/goal clear
+            state.map[0][0][0] = 0;
+            state.map[0][0][1] = 0;
+            state.map[0][1][0] = 0;
+            state.map[CONFIG.layers-1][CONFIG.gridSize-1][CONFIG.gridSize-1] = 0;
+            
+            resetBrain();
+        }
+
+        function resetBrain() {
+            qTable = {};
+            state.episode = 0;
+            state.wins = 0;
+            state.deaths = 0;
+            state.bestReward = -Infinity;
+            state.history = [];
+            state.entropyMap = state.entropyMap.map(l => l.map(r => r.map(c => 0)));
+            state.visitCount = state.visitCount.map(l => l.map(r => r.map(c => 0)));
+            resetAgent();
+            updateStats();
+            updateChart();
+            showNotification('Brain wiped - starting fresh!', 'danger');
+        }
+
+        function clearMap() {
+            state.map = state.map.map(l => l.map(r => r.map(c => 0)));
+            state.portals = [];
+            state.entropyMap = state.entropyMap.map(l => l.map(r => r.map(c => 0)));
+            state.visitCount = state.visitCount.map(l => l.map(r => r.map(c => 0)));
+            state.portalStart = null;
+            document.getElementById('portalPending').classList.remove('show');
+            resetBrain();
+            showNotification('Map cleared', 'success');
+        }
+        
+        function showNotification(message, type = 'success') {
+            // Remove existing notification
+            const existing = document.querySelector('.notification.show');
+            if (existing) existing.classList.remove('show');
+            
+            // Create notification element if needed
+            let notif = document.querySelector('.notification');
+            if (!notif) {
+                notif = document.createElement('div');
+                notif.className = 'notification';
+                document.querySelector('.main-view').appendChild(notif);
+            }
+            
+            notif.textContent = message;
+            notif.className = `notification ${type}`;
+            
+            setTimeout(() => notif.classList.add('show'), 10);
+            setTimeout(() => notif.classList.remove('show'), 2000);
+        }
+
+        function addPortal(fromL, toL, color) {
+            let p1, p2;
+            do {
+                p1 = { x: Math.floor(Math.random() * CONFIG.gridSize), y: Math.floor(Math.random() * CONFIG.gridSize) };
+            } while (state.map[fromL][p1.y][p1.x] !== 0 || (fromL===0 && p1.x===0 && p1.y===0));
+
+            do {
+                p2 = { x: Math.floor(Math.random() * CONFIG.gridSize), y: Math.floor(Math.random() * CONFIG.gridSize) };
+            } while (state.map[toL][p2.y][p2.x] !== 0 || (toL===CONFIG.layers-1 && p2.x===CONFIG.gridSize-1 && p2.y===CONFIG.gridSize-1));
+
+            state.portals.push({ l: fromL, x: p1.x, y: p1.y, targetL: toL, targetX: p2.x, targetY: p2.y, color: color });
+            state.portals.push({ l: toL, x: p2.x, y: p2.y, targetL: fromL, targetX: p1.x, targetY: p1.y, color: color }); 
+        }
+
+        function resetAgent() {
+            state.agent = { l: 0, x: 0, y: 0 };
+            state.steps = 0;
+            state.totalReward = 0;
+            state.particles = [];
+            state.trajectory = []; // Clear trajectory on reset
+        }
+
+        function getQ(l, x, y) {
+            const key = `${l},${x},${y}`;
+            if (!qTable[key]) {
+                qTable[key] = [0, 0, 0, 0]; 
+            }
+            return qTable[key];
+        }
+
+        function getBestAction(l, x, y) {
+            const q = getQ(l, x, y);
+            let maxQ = Math.max(...q);
+            let actions = [];
+            q.forEach((val, idx) => {
+                if (val === maxQ) actions.push(idx);
+            });
+            return actions[Math.floor(Math.random() * actions.length)];
+        }
+
+        function createParticles(x, y, l, color) {
+            if (state.warp || !document.getElementById('particleToggle').checked) return;
+            for(let i=0; i<12; i++) {
+                state.particles.push({
+                    l: l, 
+                    x: x * (CONFIG.cellSize + CONFIG.gap) + CONFIG.cellSize/2, 
+                    y: y * (CONFIG.cellSize + CONFIG.gap) + CONFIG.cellSize/2,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 1.0,
+                    color: color,
+                    size: 2 + Math.random() * 3
+                });
+            }
+        }
+
+        function step() {
+            if (!state.running) return;
+
+            // Auto Decay
+            if (params.autoDecay && params.epsilon > 0.01) {
+                params.epsilon *= params.entropyDecay;
+                document.getElementById('epsilonVal').innerText = params.epsilon.toFixed(3);
+                document.getElementById('epsilonSlider').value = params.epsilon * 100;
+            }
+
+            const { l, x, y } = state.agent;
+            
+            // Update Visit Count
+            if(state.visitCount[l] && state.visitCount[l][y]) state.visitCount[l][y][x]++;
+            
+            // Update Entropy Trail
+            if(state.entropyMap[l] && state.entropyMap[l][y]) state.entropyMap[l][y][x] = 1.0;
+
+            let action;
+            if (state.isTraining && Math.random() < params.epsilon) {
+                action = Math.floor(Math.random() * 4);
+            } else {
+                action = getBestAction(l, x, y);
+            }
+
+            const move = ACTIONS[action];
+            let nextL = l, nextX = x + move.dx, nextY = y + move.dy;
+            let reward = -0.1; // Step penalty
+            let done = false;
+            let hitWall = false;
+
+            // Boundary Check
+            if (nextX < 0 || nextX >= CONFIG.gridSize || nextY < 0 || nextY >= CONFIG.gridSize) {
+                nextX = x; nextY = y;
+                reward = -1;
+                hitWall = true;
+            } 
+            // Wall Check
+            else if (state.map[l][nextY][nextX] === 1) {
+                nextX = x; nextY = y;
+                reward = -1;
+                hitWall = true;
+            }
+
+            // Portal Check
+            if (!hitWall) {
+                const portal = state.portals.find(p => p.l === nextL && p.x === nextX && p.y === nextY);
+                if (portal) {
+                    nextL = portal.targetL;
+                    nextX = portal.targetX;
+                    nextY = portal.targetY;
+                    createParticles(x, y, l, portal.color);
+                }
+            }
+
+            // Goal Check
+            if (nextL === state.goal.l && nextX === state.goal.x && nextY === state.goal.y) {
+                reward = 100;
+                done = true;
+                state.wins++;
+                createParticles(nextX, nextY, nextL, '#00ff88');
+                createParticles(nextX, nextY, nextL, '#ffff00');
+            }
+            
+            // Death/Timeout Check
+            if (state.steps > 500) {
+                done = true;
+                reward = -50;
+                state.deaths++;
+                createParticles(state.agent.x, state.agent.y, state.agent.l, '#ff4455');
+            }
+
+            // Q-Update
+            if (state.isTraining) {
+                const currentQ = getQ(l, x, y)[action];
+                const maxNextQ = Math.max(...getQ(nextL, nextX, nextY));
+                const newQ = currentQ + params.alpha * (reward + params.gamma * maxNextQ - currentQ);
+                qTable[`${l},${x},${y}`][action] = newQ;
+            }
+
+            state.agent = { l: nextL, x: nextX, y: nextY };
+            state.trajectory.push({l: nextL, x: nextX, y: nextY});
+            state.totalReward += reward;
+            state.steps++;
+
+            if (done) {
+                state.episode++;
+                state.history.push(state.totalReward);
+                if (state.history.length > 50) state.history.shift();
+                if (state.totalReward > state.bestReward) state.bestReward = state.totalReward;
+                
+                updateStats();
+                updateChart();
+                resetAgent();
+            }
+        }
+
+        // --- RENDERING ---
+        const canvas = document.getElementById('gameCanvas');
+        function draw() {
+            const ctx = document.getElementById('gameCanvas').getContext('2d');
+            ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+            const layerWidth = (CONFIG.gridSize * (CONFIG.cellSize + CONFIG.gap));
+            const layerHeight = layerWidth;
+            const totalWidth = (layerWidth * CONFIG.layers) + (CONFIG.layerGap * (CONFIG.layers - 1));
+            
+            // Center the layers horizontally
+            const startX = (ctx.canvas.width - totalWidth) / 2;
+            const startY = (ctx.canvas.height - layerHeight) / 2;
+
+            for (let l = 0; l < CONFIG.layers; l++) {
+                const offsetX = startX + l * (layerWidth + CONFIG.layerGap);
+                
+                // Draw Layer Label
+                ctx.fillStyle = '#666';
+                ctx.font = '12px monospace';
+                ctx.fillText(`LAYER ${l+1}`, offsetX, startY - 10);
+
+                // Draw Grid
+                for (let y = 0; y < CONFIG.gridSize; y++) {
+                    for (let x = 0; x < CONFIG.gridSize; x++) {
+                        const px = offsetX + x * (CONFIG.cellSize + CONFIG.gap);
+                        const py = startY + y * (CONFIG.cellSize + CONFIG.gap);
+
+                        // Base Cell
+                        ctx.fillStyle = '#1a1d26';
+                        ctx.fillRect(px, py, CONFIG.cellSize, CONFIG.cellSize);
+                        
+                        // Entropy Trails (independent layer)
+                        const showEntropy = document.getElementById('entropyToggle').checked;
+                        if (showEntropy && state.entropyMap[l][y][x] > 0.01) {
+                            const val = state.entropyMap[l][y][x];
+                            ctx.fillStyle = `rgba(0, 255, 136, ${val * 0.4})`;
+                            ctx.fillRect(px, py, CONFIG.cellSize, CONFIG.cellSize);
+                            state.entropyMap[l][y][x] *= params.entropyDecay;
+                        }
+
+                        // Q-Value Heatmap overlay
+                        if (state.viewMode === 'heatmap' && state.map[l][y][x] === 0) {
+                            const q = getQ(l, x, y);
+                            const maxQ = Math.max(...q);
+                            if (maxQ !== 0) {
+                                const intensity = Math.min(1, Math.abs(maxQ) / 50);
+                                const hue = maxQ > 0 ? 120 : 0; // green for positive, red for negative
+                                ctx.fillStyle = `hsla(${hue}, 70%, 50%, ${intensity * 0.6})`;
+                                ctx.fillRect(px, py, CONFIG.cellSize, CONFIG.cellSize);
+                            }
+                        }
+
+                        // Visit Heatmap
+                        if (state.viewMode === 'visits' && state.visitCount[l][y][x] > 0) {
+                            const val = Math.min(1, state.visitCount[l][y][x] / 50);
+                            ctx.fillStyle = `rgba(255, 165, 0, ${val * 0.8})`; 
+                            ctx.fillRect(px, py, CONFIG.cellSize, CONFIG.cellSize);
+                        }
+
+                        // Policy (Best Action)
+                        if (state.viewMode === 'policy' && state.map[l][y][x] === 0) {
+                             const q = getQ(l, x, y);
+                             const maxQ = Math.max(...q);
+                             if (maxQ !== 0) {
+                                 const bestAction = q.indexOf(maxQ);
+                                 ctx.fillStyle = `hsl(${bestAction * 90}, 70%, 50%)`;
+                                 ctx.globalAlpha = 0.3;
+                                 ctx.fillRect(px, py, CONFIG.cellSize, CONFIG.cellSize);
+                                 ctx.globalAlpha = 1.0;
+                             }
+                        }
+
+                        // Walls
+                        if (state.map[l][y][x] === 1) {
+                            ctx.fillStyle = '#374151';
+                            ctx.fillRect(px, py, CONFIG.cellSize, CONFIG.cellSize);
+                        }
+                        
+                        // Goal
+                        if (l === state.goal.l && x === state.goal.x && y === state.goal.y) {
+                            ctx.fillStyle = '#00ff88';
+                            ctx.fillRect(px, py, CONFIG.cellSize, CONFIG.cellSize);
+                            // Add glow effect
+                            ctx.shadowColor = '#00ff88';
+                            ctx.shadowBlur = 8;
+                            ctx.fillRect(px, py, CONFIG.cellSize, CONFIG.cellSize);
+                            ctx.shadowBlur = 0;
+                        }
+
+                        // Q-Values (Arrows)
+                        if (state.viewMode === 'arrows' && state.map[l][y][x] === 0) {
+                            const q = getQ(l, x, y);
+                            const maxQ = Math.max(...q);
+                            if (maxQ !== 0) {
+                                const bestAction = q.indexOf(maxQ);
+                                ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                                ctx.font = '10px Arial';
+                                ctx.textAlign = 'center';
+                                ctx.textBaseline = 'middle';
+                                let arrow = '';
+                                if (bestAction === 0) arrow = '↑';
+                                if (bestAction === 1) arrow = '→';
+                                if (bestAction === 2) arrow = '↓';
+                                if (bestAction === 3) arrow = '←';
+                                ctx.fillText(arrow, px + CONFIG.cellSize/2, py + CONFIG.cellSize/2);
+                            }
+                        }
+                    }
+                }
+
+                // Trajectory
+                if (document.getElementById('trajectoryToggle').checked && state.trajectory.length > 1) {
+                    ctx.beginPath();
+                    ctx.strokeStyle = 'rgba(139, 92, 246, 0.5)';
+                    ctx.lineWidth = 2;
+                    let first = true;
+                    // Filter trajectory for current layer segments
+                    // Simple approach: just draw lines between consecutive points if they are on the same layer
+                    for (let i = 0; i < state.trajectory.length - 1; i++) {
+                        const t1 = state.trajectory[i];
+                        const t2 = state.trajectory[i+1];
+                        if (t1.l === l && t2.l === l) {
+                            const x1 = offsetX + t1.x * (CONFIG.cellSize + CONFIG.gap) + CONFIG.cellSize/2;
+                            const y1 = startY + t1.y * (CONFIG.cellSize + CONFIG.gap) + CONFIG.cellSize/2;
+                            const x2 = offsetX + t2.x * (CONFIG.cellSize + CONFIG.gap) + CONFIG.cellSize/2;
+                            const y2 = startY + t2.y * (CONFIG.cellSize + CONFIG.gap) + CONFIG.cellSize/2;
+                            
+                            // Don't draw if distance is too large (wrapping/teleporting visually)
+                            if (Math.abs(t1.x - t2.x) <= 1 && Math.abs(t1.y - t2.y) <= 1) {
+                                ctx.moveTo(x1, y1);
+                                ctx.lineTo(x2, y2);
+                            }
+                        }
+                    }
+                    ctx.stroke();
+                }
+
+                // Portals
+                state.portals.forEach(p => {
+                    if (p.l === l) {
+                        const px = offsetX + p.x * (CONFIG.cellSize + CONFIG.gap);
+                        const py = startY + p.y * (CONFIG.cellSize + CONFIG.gap);
+                        
+                        // Portal glow effect
+                        ctx.shadowColor = p.color;
+                        ctx.shadowBlur = 6;
+                        ctx.strokeStyle = p.color;
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(px + 2, py + 2, CONFIG.cellSize - 4, CONFIG.cellSize - 4);
+                        ctx.shadowBlur = 0;
+                        
+                        ctx.fillStyle = p.color;
+                        ctx.globalAlpha = 0.25;
+                        ctx.fillRect(px, py, CONFIG.cellSize, CONFIG.cellSize);
+                        ctx.globalAlpha = 1.0;
+                        
+                        // Draw swirl indicator
+                        ctx.fillStyle = p.color;
+                        ctx.font = '12px Arial';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('⟲', px + CONFIG.cellSize/2, py + CONFIG.cellSize/2);
+                    }
+                });
+                
+                // Portal pending indicator
+                if (state.portalStart && state.portalStart.l === l) {
+                    const px = offsetX + state.portalStart.x * (CONFIG.cellSize + CONFIG.gap);
+                    const py = startY + state.portalStart.y * (CONFIG.cellSize + CONFIG.gap);
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([4, 4]);
+                    ctx.strokeRect(px, py, CONFIG.cellSize, CONFIG.cellSize);
+                    ctx.setLineDash([]);
+                }
+
+                // Agent
+                if (state.agent.l === l) {
+                    const px = offsetX + state.agent.x * (CONFIG.cellSize + CONFIG.gap);
+                    const py = startY + state.agent.y * (CONFIG.cellSize + CONFIG.gap);
+                    
+                    // Outer glow
+                    ctx.shadowColor = '#fff';
+                    ctx.shadowBlur = 15;
+                    ctx.fillStyle = '#fff';
+                    ctx.beginPath();
+                    ctx.arc(px + CONFIG.cellSize/2, py + CONFIG.cellSize/2, CONFIG.cellSize/3, 0, Math.PI*2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                    
+                    // Inner highlight
+                    ctx.fillStyle = 'rgba(0, 212, 255, 0.5)';
+                    ctx.beginPath();
+                    ctx.arc(px + CONFIG.cellSize/2 - 2, py + CONFIG.cellSize/2 - 2, CONFIG.cellSize/6, 0, Math.PI*2);
+                    ctx.fill();
+                }
+
+                // Particles
+                for (let i = state.particles.length - 1; i >= 0; i--) {
+                    let p = state.particles[i];
+                    if (p.l === l) {
+                        ctx.fillStyle = p.color;
+                        ctx.globalAlpha = p.life;
+                        ctx.beginPath();
+                        ctx.arc(offsetX + p.x, startY + p.y, p.size || 3, 0, Math.PI*2); 
+                        ctx.fill();
+                        ctx.globalAlpha = 1.0;
+                        
+                        p.x += p.vx;
+                        p.y += p.vy;
+                        p.vx *= 0.95; // Friction
+                        p.vy *= 0.95;
+                        p.life -= 0.03;
+                        if (p.life <= 0) state.particles.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        // --- UI UPDATES ---
+        function updateStats() {
+            document.getElementById('episodeCount').innerText = state.episode;
+            document.getElementById('statWins').innerText = state.wins;
+            document.getElementById('statDeaths').innerText = state.deaths;
+            
+            let total = state.wins + state.deaths;
+            let rate = total === 0 ? 0 : Math.round((state.wins / total) * 100);
+            document.getElementById('statWinRate').innerText = rate + '%';
+
+            // HUD
+            const rewardEl = document.getElementById('hudReward');
+            const reward = Math.floor(state.totalReward);
+            rewardEl.innerText = reward;
+            rewardEl.style.color = reward >= 0 ? 'var(--success)' : 'var(--danger)';
+            
+            document.getElementById('hudSteps').innerText = state.steps;
+            document.getElementById('hudLayer').innerText = state.agent.l + 1;
+        }
+
+        function toggleView(mode) {
+            state.viewMode = mode;
+            document.querySelectorAll('.btn-grid button').forEach(btn => {
+                if(btn.id.startsWith('v_')) btn.classList.remove('active');
+            });
+            const btn = document.getElementById(`v_${mode}`);
+            if(btn) btn.classList.add('active');
+            draw();
+        }
+
+        function updateParam(param, value) {
+            if (param === 'decay') {
+                params.entropyDecay = parseInt(value) / 1000;
+                document.getElementById('valDecay').innerText = params.entropyDecay;
+            }
+        }
+
+        // --- CHART ---
+        const chartCanvas = document.getElementById('rewardChart');
+        const chartCtx = chartCanvas.getContext('2d');
+        
+        function updateChart() {
+            const w = chartCanvas.width;
+            const h = chartCanvas.height;
+            chartCtx.clearRect(0, 0, w, h);
+            
+            // Background
+            chartCtx.fillStyle = '#0a0c12';
+            chartCtx.fillRect(0, 0, w, h);
+            
+            // Grid lines
+            chartCtx.strokeStyle = '#1f2937';
+            chartCtx.lineWidth = 1;
+            chartCtx.beginPath();
+            for(let i=0; i<=4; i++) {
+                let y = i * (h/4);
+                chartCtx.moveTo(0, y);
+                chartCtx.lineTo(w, y);
+            }
+            chartCtx.stroke();
+            
+            // Zero line
+            chartCtx.strokeStyle = '#374151';
+            chartCtx.beginPath();
+            chartCtx.moveTo(0, h/2);
+            chartCtx.lineTo(w, h/2);
+            chartCtx.stroke();
+
+            if (state.history.length < 2) return;
+
+            const min = Math.min(...state.history, -100);
+            const max = Math.max(...state.history, 100);
+            const range = max - min || 1;
+
+            // Draw line
+            chartCtx.beginPath();
+            chartCtx.strokeStyle = '#00d4ff';
+            chartCtx.lineWidth = 2;
+
+            state.history.forEach((val, i) => {
+                const x = (i / (state.history.length - 1)) * w;
+                const y = h - ((val - min) / range) * h;
+                if (i === 0) chartCtx.moveTo(x, y);
+                else chartCtx.lineTo(x, y);
+            });
+            chartCtx.stroke();
+            
+            // Area under curve
+            const lastX = ((state.history.length - 1) / (state.history.length - 1)) * w;
+            chartCtx.lineTo(lastX, h);
+            chartCtx.lineTo(0, h);
+            chartCtx.closePath();
+            chartCtx.fillStyle = 'rgba(0, 212, 255, 0.15)';
+            chartCtx.fill();
+            
+            // Draw best reward indicator
+            if (state.bestReward > -Infinity) {
+                const bestY = h - ((state.bestReward - min) / range) * h;
+                chartCtx.strokeStyle = '#00ff88';
+                chartCtx.lineWidth = 1;
+                chartCtx.setLineDash([3, 3]);
+                chartCtx.beginPath();
+                chartCtx.moveTo(0, bestY);
+                chartCtx.lineTo(w, bestY);
+                chartCtx.stroke();
+                chartCtx.setLineDash([]);
+            }
+        }
+
+        // --- LOOP ---
+        let lastTime = 0;
+        let frameCount = 0;
+        
+        function gameLoop(timestamp) {
+            if (state.warp && state.running) {
+                // Run many steps per frame in warp mode
+                for(let i=0; i<100; i++) step();
+                // Only redraw every few frames in warp mode
+                frameCount++;
+                if (frameCount % 5 === 0) {
+                    draw();
+                    updateStats();
+                }
+            } else if (state.running) {
+                const interval = 1000 / state.speed;
+                if (timestamp - lastTime > interval) {
+                    step();
+                    draw();
+                    updateStats(); 
+                    lastTime = timestamp;
+                }
+            } else {
+                // Still draw when paused
+                draw();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT') return; // Don't capture when typing in inputs
+            
+            switch(e.key.toLowerCase()) {
+                case ' ':
+                    e.preventDefault();
+                    togglePlay();
+                    break;
+                case 'r':
+                    resetAgent();
+                    break;
+                case 'w':
+                    document.getElementById('warpToggle').checked = !document.getElementById('warpToggle').checked;
+                    state.warp = document.getElementById('warpToggle').checked;
+                    break;
+                case '1': toggleView('arrows'); break;
+                case '2': toggleView('heatmap'); break;
+                case '3': toggleView('visits'); break;
+                case '4': toggleView('policy'); break;
+            }
+        });
+
+        // --- EVENT LISTENERS ---
+        function toggleSection(header) {
+            header.classList.toggle('collapsed');
+            header.nextElementSibling.classList.toggle('collapsed');
+        }
+
+        function togglePlay() {
+            state.running = !state.running;
+            const btn = document.getElementById('btnPlay');
+            btn.innerHTML = state.running ? '⏸ Pause' : '▶ Resume';
+            btn.className = state.running ? 'primary' : 'success';
+        }
+
+        function stepSim() {
+            state.running = false;
+            document.getElementById('btnPlay').innerHTML = '▶ Resume';
+            document.getElementById('btnPlay').className = 'success';
+            step();
+            draw();
+            updateStats();
+        }
+
+        function setBrush(type) {
+            state.brush = type;
+            // Clear portal pending state if switching away from portal brush
+            if (type !== 'portal') {
+                state.portalStart = null;
+                document.getElementById('portalPending').classList.remove('show');
+            }
+            // Update button active states
+            document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
+            const btn = document.getElementById(`b_${type}`);
+            if (btn) btn.classList.add('active');
+        }
+
+        function toggleEntropy() {
+            state.viewMode = document.getElementById('entropyToggle').checked ? 'heatmap' : 'arrows';
+        }
+
+        // Canvas Interaction
+        let isDrawing = false;
+
+        canvas.addEventListener('mousedown', (e) => {
+            isDrawing = true;
+            handleMouse(e);
+        });
+        canvas.addEventListener('mousemove', (e) => {
+            if (isDrawing) handleMouse(e);
+        });
+        canvas.addEventListener('mouseup', () => isDrawing = false);
+        canvas.addEventListener('mouseleave', () => isDrawing = false);
+
+        function handleMouse(e) {
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const my = e.clientY - rect.top;
+
+            // Determine which layer was clicked
+            const layerWidth = (CONFIG.gridSize * (CONFIG.cellSize + CONFIG.gap));
+            const layerHeight = layerWidth;
+            const totalWidth = (layerWidth * CONFIG.layers) + (CONFIG.layerGap * (CONFIG.layers - 1));
+            
+            // Center the layers horizontally
+            const startX = (canvas.width - totalWidth) / 2;
+            const startY = (canvas.height - layerHeight) / 2;
+
+            let clickedL = -1;
+            for (let l = 0; l < CONFIG.layers; l++) {
+                const lx = startX + l * (layerWidth + CONFIG.layerGap);
+                if (mx >= lx && mx <= lx + layerWidth && my >= startY && my <= startY + layerHeight) {
+                    clickedL = l;
+                    break;
+                }
+            }
+
+            if (clickedL === -1) return;
+
+            const lx = startX + clickedL * (layerWidth + CONFIG.layerGap);
+            const gx = Math.floor((mx - lx) / (CONFIG.cellSize + CONFIG.gap));
+            const gy = Math.floor((my - startY) / (CONFIG.cellSize + CONFIG.gap));
+
+            if (gx >= 0 && gx < CONFIG.gridSize && gy >= 0 && gy < CONFIG.gridSize) {
+                applyBrush(clickedL, gx, gy);
+            }
+        }
+
+        function applyBrush(l, x, y) {
+            if (state.brush === 'wall') {
+                state.map[l][y][x] = 1;
+            } else if (state.brush === 'clear') {
+                state.map[l][y][x] = 0;
+                // Remove portals at this location
+                state.portals = state.portals.filter(p => !(p.l === l && p.x === x && p.y === y));
+            } else if (state.brush === 'start') {
+                state.agent = { l, x, y };
+                state.map[l][y][x] = 0;
+            } else if (state.brush === 'goal') {
+                state.goal = { l, x, y };
+                state.map[l][y][x] = 0;
+            } else if (state.brush === 'portal') {
+                if (!state.portalStart) {
+                    state.portalStart = { l, x, y };
+                    document.getElementById('portalPending').classList.add('show');
+                } else {
+                    // Create portal pair
+                    const color = `hsl(${Math.random() * 360}, 70%, 60%)`;
+                    state.portals.push({
+                        l: state.portalStart.l, x: state.portalStart.x, y: state.portalStart.y,
+                        targetL: l, targetX: x, targetY: y,
+                        color: color
+                    });
+                    state.portals.push({
+                        l: l, x: x, y: y,
+                        targetL: state.portalStart.l, targetX: state.portalStart.x, targetY: state.portalStart.y,
+                        color: color
+                    });
+                    state.portalStart = null;
+                    document.getElementById('portalPending').classList.remove('show');
+                }
+                state.map[l][y][x] = 0;
+            }
+        }
+
+        document.getElementById('speedSlider').addEventListener('input', (e) => {
+            state.speed = parseInt(e.target.value);
+            document.getElementById('speedVal').innerText = state.speed >= 60 ? 'Max' : state.speed;
+        });
+
+        document.getElementById('epsilonSlider').addEventListener('input', (e) => {
+            params.epsilon = parseInt(e.target.value) / 100;
+            document.getElementById('epsilonVal').innerText = Math.round(params.epsilon * 100) + '%';
+        });
+
+        document.getElementById('alphaSlider').addEventListener('input', (e) => {
+            params.alpha = parseInt(e.target.value) / 100;
+            document.getElementById('alphaVal').innerText = params.alpha;
+        });
+
+        document.getElementById('gammaSlider').addEventListener('input', (e) => {
+            params.gamma = parseInt(e.target.value) / 100;
+            document.getElementById('gammaVal').innerText = params.gamma;
+        });
+
+        document.getElementById('autoDecayToggle').addEventListener('change', (e) => {
+            params.autoDecay = e.target.checked;
+        });
+
+        document.getElementById('warpToggle').addEventListener('change', (e) => {
+            state.warp = e.target.checked;
+        });
+
+        document.getElementById('entropyToggle').addEventListener('change', (e) => {
+            draw();
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            if (state.episode > 10 && !confirm('This will erase all learned Q-values. Continue?')) return;
+            resetBrain();
+        });
+
+        document.getElementById('newMapBtn').addEventListener('click', () => {
+            init();
+            showNotification('New maze generated!', 'success');
+        });
+
+        document.getElementById('clearMapBtn').addEventListener('click', () => {
+            clearMap();
+        });
+
+        // Start
+        init();
+
+    </script>
+</body>
+</html>

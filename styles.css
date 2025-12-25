@@ -1,0 +1,103 @@
+/* ===========================================
+   AI PLAYGROUND - Shared Navigation Styles
+   =========================================== */
+
+:root {
+    --nav-bg: #12121a;
+    --nav-border: #2a2a3a;
+    --nav-accent: #00ff88;
+    --nav-accent2: #00d4ff;
+    --nav-text: #e2e8f0;
+    --nav-text-dim: #94a3b8;
+}
+
+/* Navigation Component - Injected into all pages */
+.site-nav {
+    background: var(--nav-bg);
+    border-bottom: 1px solid var(--nav-border);
+    padding: 12px 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 9999;
+    backdrop-filter: blur(10px);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+.site-nav .nav-logo {
+    font-size: 1.2rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--nav-accent), var(--nav-accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: 2px;
+    text-decoration: none;
+}
+
+.site-nav .nav-links {
+    display: flex;
+    gap: 25px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.site-nav .nav-links a {
+    color: var(--nav-text-dim);
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.3s;
+    font-size: 0.9rem;
+}
+
+.site-nav .nav-links a:hover {
+    color: var(--nav-accent);
+}
+
+.site-nav .nav-links a.active {
+    color: var(--nav-accent);
+}
+
+/* Back button for demo pages */
+.back-home {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    background: rgba(0, 255, 136, 0.1);
+    border: 1px solid rgba(0, 255, 136, 0.3);
+    border-radius: 6px;
+    color: var(--nav-accent);
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 600;
+    transition: all 0.3s;
+}
+
+.back-home:hover {
+    background: rgba(0, 255, 136, 0.2);
+    border-color: var(--nav-accent);
+}
+
+/* Mobile responsive nav */
+@media (max-width: 768px) {
+    .site-nav {
+        padding: 10px 15px;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .site-nav .nav-links {
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .site-nav .nav-links a {
+        font-size: 0.8rem;
+    }
+}

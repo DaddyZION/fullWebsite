@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Omni-Mind: Active Defense Lab</title>
+    <style>
+        body { background: #0a0a0a; color: #00ffea; font-family: 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; }
+        canvas { border: 2px solid #00ffea; box-shadow: 0 0 30px #00ffea33; background: #000; }
+        .dashboard { width: 800px; padding: 20px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+        .stat-box { border: 1px solid #00ffea; padding: 10px; background: #001a1a; }
+        .enemy-box { border: 1px solid #ff003c; background: #1a0005; color: #ff003c; transition: all 0.3s; }
+        .defense-active { border: 2px solid #ffffff; background: #00ffea; color: #000; font-weight: bold; box-shadow: 0 0 20px #ffffff; }
+        .health-bar { height: 10px; background: #333; margin-top: 5px; }
+        .health-fill { height: 100%; background: #00ffea; width: 100%; transition: width 0.1s; }
+    </style>
+</head>
+<body>
+    <h1>PRIME SCALAR: ACTIVE DEFENSE LAB</h1>
+    <canvas id="mindCanvas" width="800" height="400"></canvas>
+    
+    <div class="dashboard">
+        <div class="stat-box">
+            <h3>AI CORE</h3>
+            <div>Primes Active: <span id="primeCount">0</span></div>
+            <div class="health-bar"><div id="healthFill" class="health-fill"></div></div>
+        </div>
+        <div class="enemy-box" id="threatPanel">
+            <h3>THREAT MATRIX</h3>
+            <div>Status: <span id="enemyStatus">SCANNING</span></div>
+            <div>Noise Ratio: <span id="interference">0.00</span></div>
+        </div>
+        <div class="stat-box">
+            <h3>TACTICAL LOG</h3>
+            <div id="log" style="height: 100px; overflow-y: scroll; font-size: 12px;">System ready. Move mouse to generate signal.</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mindCanvas');
+        const ctx = canvas.getContext('2d');
+        const logE = document.getElementById('log');
+        const threatPanel = document.getElementById('threatPanel');
+        
+        let scalarField = new Float32Array(800).fill(0);
+        let enemyField = new Float32Array(800).fill(0);
+        let lastPrime = 1;
+        let aiHealth = 100;
+        let isDefending = false;
+
+        function isPrime(n) { for(let i=2,s=Math.sqrt(n);i<=s;i++) if(n%i===0)return false; return n>1; }
+        function getNextPrime() { let p=lastPrime+1; while(!isPrime(p)) p++; lastPrime=p; return p; }
+        function log(msg) { logE.innerHTML = msg + "<br>" + logE.innerHTML; }
+
+        // Player Input (Signal Generation)
+        canvas.addEventListener('mousemove', (e) => {
+            const prime = getNextPrime();
+            // During defense, new signals are generated at higher amplitude
+            const magnitude = isDefending ? 80 : 40; 
+            for(let i=0; i<800; i++) scalarField[i] += magnitude * Math.sin(prime * (i/800) * Math.PI*2);
+            document.getElementById('primeCount').innerText = lastPrime;
+        });
+
+        // Enemy Attack Simulation
+        setInterval(() => {
+            if(Math.random() > 0.6) {
+                const noisePrime = getNextPrime() * 3;
+                // Noise is jagged and irregular
+                for(let i=0; i<800; i++) enemyField[i] += (Math.random()*120-60) * Math.cos(noisePrime * (i/800));
+                log("WARNING: Discordant frequency detected.");
+            }
+        }, 1500);
+
+        function draw() {
+            let sE=0, eE=0;
+            for(let i=0; i<800; i++) { sE+=Math.abs(scalarField[i]); eE+=Math.abs(enemyField[i]); }
+            const ratio = eE / (sE + 1);
+            document.getElementById('interference').innerText = ratio.toFixed(2);
+
+            // --- THE AUTO-DEFENSE CORTEX ---
+            if(ratio > 0.30 && !isDefending) {
+                isDefending = true;
+                threatPanel.classList.add("defense-active");
+                document.getElementById('enemyStatus').innerText = "HARMONIC OVERDRIVE ENGAGED";
+                log("AUTO-DEFENSE: Boosting signal amplitude.");
+            } else if (ratio < 0.15 && isDefending) {
+                isDefending = false;
+                threatPanel.classList.remove("defense-active");
+                document.getElementById('enemyStatus').innerText = "SCANNING";
+            }
+
+            // Health and Decay Logic
+            if(ratio > 0.5) aiHealth -= 1; else aiHealth += 0.2;
+            aiHealth = Math.max(0, Math.min(100, aiHealth));
+            document.getElementById('healthFill').style.width = aiHealth + "%";
+
+            // Render
+            ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(0,0,800,400);
+            
+            // Player Field (Blue) - Glows when defending
+            ctx.beginPath(); ctx.strokeStyle = isDefending ? '#ffffff' : '#00ffea'; 
+            ctx.lineWidth = isDefending ? 3 : 2;
+            ctx.shadowBlur = isDefending ? 20 : 0; ctx.shadowColor = '#00ffea';
+            for(let i=0; i<800; i++) ctx.lineTo(i, 200 + scalarField[i]);
+            ctx.stroke(); ctx.shadowBlur = 0;
+
+            // Enemy Field (Red)
+            ctx.beginPath(); ctx.strokeStyle = '#ff003c'; ctx.lineWidth = 1;
+            for(let i=0; i<800; i++) ctx.lineTo(i, 200 + enemyField[i]);
+            ctx.stroke();
+
+            // Decay physics
+            for(let i=0; i<800; i++) {
+                // CRITICAL: When defending, signal does NOT decay, it holds strength
+                if(!isDefending) scalarField[i] *= 0.97; 
+                enemyField[i] *= 0.90; 
+            }
+            requestAnimationFrame(draw);
+        }
+        draw();
+    </script>
+</body>
+</html>

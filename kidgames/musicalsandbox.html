@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Zen Shapes Fixed</title>
+    <style>
+        :root { --bg: #ffffff; --card: rgba(0,0,0,0.05); --text: #333; }
+        [data-theme="dark"] { --bg: #121212; --card: rgba(255,255,255,0.1); --text: #fff; }
+
+        body, html { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            overflow: hidden; touch-action: none; 
+            background-color: var(--bg); color: var(--text);
+            font-family: sans-serif;
+        }
+
+        #ui {
+            position: absolute; top: 10px; width: 100%;
+            display: flex; justify-content: space-around;
+            pointer-events: none; z-index: 10;
+        }
+
+        .label {
+            background: var(--card); padding: 8px 15px;
+            border-radius: 20px; backdrop-filter: blur(5px);
+            pointer-events: auto; font-weight: bold;
+        }
+
+        canvas { display: block; touch-action: none; }
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body data-theme="light">
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+
+    <div id="ui">
+        <div class="label" id="reset-btn">Reset Board</div>
+        <div class="label" id="theme-btn">🌙 Dark</div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const themeBtn = document.getElementById('theme-btn');
+        const resetBtn = document.getElementById('reset-btn');
+
+        let width, height, dpr;
+        let shapes = [];
+        let gravityX = 0;
+        let gravityY = 0.5; // Default gravity down
+
+        const colors = ['#FF6B6B', '#4DABF7', '#51CF66', '#FCC419', '#BE4BDB'];
+        const notes = [261.6, 293.6, 329.6, 392.0, 440.0]; // Pentatonic Scale
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.frequency.setValueAtTime(notes[Math.floor(Math.random()*notes.length)], audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+        }
+
+        function resize() {
+            dpr = window.devicePixelRatio || 1;
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+            // Ensure shapes aren't trapped outside after resize
+            shapes.forEach(s => s.clamp());
+        }
+
+        class Shape {
+            constructor(x, y) {
+                this.x = x; this.y = y;
+                this.size = 45 + Math.random() * 20;
+                this.color = colors[Math.floor(Math.random() * colors.length)];
+                this.vx = (Math.random() - 0.5) * 10;
+                this.vy = -5;
+                this.angle = Math.random() * Math.PI * 2;
+                this.type = Math.floor(Math.random() * 3);
+            }
+
+            clamp() {
+                if (this.x < this.size) { this.x = this.size; this.vx *= -0.5; }
+                if (this.x > width - this.size) { this.x = width - this.size; this.vx *= -0.5; }
+                if (this.y < this.size) { this.y = this.size; this.vy *= -0.5; }
+                if (this.y > height - this.size) { this.y = height - this.size; this.vy *= -0.5; }
+            }
+
+            update() {
+                this.vx += gravityX;
+                this.vy += gravityY;
+                this.x += this.vx;
+                this.y += this.vy;
+                this.clamp();
+                this.vx *= 0.99; // Friction
+                this.vy *= 0.99;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                if (this.type === 0) ctx.arc(0, 0, this.size, 0, Math.PI * 2);
+                else if (this.type === 1) ctx.rect(-this.size, -this.size, this.size*2, this.size*2);
+                else {
+                    ctx.moveTo(0, -this.size);
+                    ctx.lineTo(this.size, this.size);
+                    ctx.lineTo(-this.size, this.size);
+                }
+                ctx.fill();
+                ctx.restore();
+            }
+
+            tap() {
+                this.vy = -15; // Bounce up
+                this.vx = (Math.random() - 0.5) * 20;
+                this.color = colors[Math.floor(Math.random() * colors.length)];
+                playSound();
+            }
+        }
+
+        function handleEvent(e) {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touches = e.changedTouches || [e];
+
+            for (let t of touches) {
+                const tx = (t.clientX || t.pageX) - rect.left;
+                const ty = (t.clientY || t.pageY) - rect.top;
+
+                let hit = false;
+                // Check collision from top to bottom
+                for (let i = shapes.length - 1; i >= 0; i--) {
+                    const s = shapes[i];
+                    const dist = Math.hypot(tx - s.x, ty - s.y);
+                    if (dist < s.size + 15) { // Generous hitbox for toddlers
+                        s.tap();
+                        hit = true;
+                        break; 
+                    }
+                }
+
+                if (!hit) {
+                    shapes.push(new Shape(tx, ty));
+                    playSound();
+                    if (shapes.length > 20) shapes.shift();
+                }
+            }
+        }
+
+        // Accelerometer Support
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+            window.addEventListener('click', () => {
+                DeviceMotionEvent.requestPermission();
+            }, { once: true });
+        }
+        window.addEventListener('devicemotion', (e) => {
+            gravityX = e.accelerationIncludingGravity.x * 0.1;
+            gravityY = -e.accelerationIncludingGravity.y * 0.1;
+        });
+
+        // Event Listeners
+        window.addEventListener('resize', resize);
+        canvas.addEventListener('touchstart', handleEvent, {passive: false});
+        canvas.addEventListener('mousedown', handleEvent);
+        
+        themeBtn.addEventListener('click', () => {
+            const current = document.body.getAttribute('data-theme');
+            document.body.setAttribute('data-theme', current === 'light' ? 'dark' : 'light');
+        });
+
+        resetBtn.addEventListener('click', () => { shapes = []; });
+
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+            shapes.forEach(s => {
+                s.update();
+                s.draw();
+            });
+            requestAnimationFrame(animate);
+        }
+
+        resize();
+        animate();
+    </script>
+</body>
+</html>

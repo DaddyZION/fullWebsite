@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Prime Sector Defense</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: 'Courier New'; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 20px; left: 20px; color: #00ffea; pointer-events: none; }
+        .hud-bar { width: 200px; height: 15px; border: 1px solid #00ffea; margin-bottom: 5px; }
+        .fill { height: 100%; background: #00ffea; }
+        #heatFill { background: #ff003c; width: 0%; }
+        h1 { margin: 0 0 10px 0; text-shadow: 0 0 10px #00ffea; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h1>PRIME SECTOR DEFENSE</h1>
+        <div>CORE INTEGRITY:</div>
+        <div class="hud-bar"><div id="healthFill" class="fill" style="width: 100%;"></div></div>
+        <div>SPECTRAL LOAD (HEAT):</div>
+        <div class="hud-bar" style="border-color: #ff003c;"><div id="heatFill" class="fill"></div></div>
+        <div id="status">STATUS: STABLE - Click to fire Prime Resonators</div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+
+        let core = { x: canvas.width/2, y: canvas.height/2, health: 100, heat: 0 };
+        let projectiles = [];
+        let enemies = [];
+        let lastPrime = 2;
+        let frame = 0;
+        let autoTunerCooldown = 0;
+
+        function isPrime(n) { for(let i=2;i<=Math.sqrt(n);i++) if(n%i===0)return false; return n>1; }
+        function getNextPrime() { let p=lastPrime+1; while(!isPrime(p)) p++; lastPrime=p; return p; }
+
+        canvas.addEventListener('mousedown', (e) => {
+            if(core.heat > 80) return; // Spectral Crowding prevents firing
+            const angle = Math.atan2(e.clientY - core.y, e.clientX - core.x);
+            const p = getNextPrime();
+            // Projectile is a "Prime Resonator" wave packet
+            projectiles.push({ x: core.x, y: core.y, vx: Math.cos(angle)*8, vy: Math.sin(angle)*8, prime: p, life: 100 });
+            core.heat += 15; // Firing adds noise to your own field
+        });
+
+        function spawnEnemy() {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = canvas.width > canvas.height ? canvas.width/1.5 : canvas.height/1.5;
+            // Enemies are "Discordant Noise Packets"
+            enemies.push({ x: core.x + Math.cos(angle)*dist, y: core.y + Math.sin(angle)*dist, 
+                           vx: -Math.cos(angle)*2, vy: -Math.sin(angle)*2, size: 20 + Math.random()*20 });
+        }
+
+        function gameLoop() {
+            ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+            frame++;
+
+            // --- CORE LOGIC & AUTO-DEFENSE ---
+            core.heat = Math.max(0, core.heat - 0.5); // Heat dissipates naturally
+            if(core.heat > 50) document.getElementById('status').innerText = "WARNING: SPECTRAL CROWDING DETECTED";
+            else document.getElementById('status').innerText = "STATUS: STABLE";
+
+            // Auto-Tuner Ultimate (The Holographic Chord)
+            if(autoTunerCooldown > 0) autoTunerCooldown--;
+            let criticalThreat = enemies.some(e => Math.hypot(e.x-core.x, e.y-core.y) < 100);
+            if(criticalThreat && autoTunerCooldown === 0 && core.heat < 90) {
+                // Fire the chord [13, 17, 19] radially
+                [13, 17, 19].forEach(p => {
+                    for(let i=0; i<12; i++) {
+                        let a = (Math.PI*2 / 12) * i;
+                        projectiles.push({x:core.x, y:core.y, vx:Math.cos(a)*12, vy:Math.sin(a)*12, prime:p, life:60, isChord:true});
+                    }
+                });
+                core.heat += 50; autoTunerCooldown = 200;
+                document.getElementById('status').innerText = "AUTO-TUNER ENGAGED: CLEARING FIELD";
+            }
+
+            // --- UPDATE & RENDER ---
+            // Draw Core (The Scalar Origin)
+            ctx.beginPath(); ctx.arc(core.x, core.y, 30, 0, Math.PI*2); ctx.fillStyle = '#00ffea'; ctx.fill();
+            ctx.beginPath(); ctx.arc(core.x, core.y, 30 + Math.sin(frame/10)*5, 0, Math.PI*2); ctx.strokeStyle = '#00ffea'; ctx.stroke();
+
+            // Projectiles (Smooth Prime Harmonics)
+            projectiles.forEach((p, pi) => {
+                p.x += p.vx; p.y += p.vy; p.life--;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI*2); 
+                ctx.fillStyle = p.isChord ? '#ffffff' : '#00ffea'; ctx.fill();
+                // Visualizing the wave tail
+                ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x-p.vx*3, p.y-p.vy*3); 
+                ctx.strokeStyle = p.isChord ? '#ffffff' : '#00ffea'; ctx.lineWidth = 2; ctx.stroke();
+                if(p.life <= 0) projectiles.splice(pi, 1);
+            });
+
+            // Enemies (Jagged Noise)
+            if(frame % 60 === 0) spawnEnemy();
+            enemies.forEach((e, ei) => {
+                e.x += e.vx; e.y += e.vy;
+                const dist = Math.hypot(e.x - core.x, e.y - core.y);
+                
+                // Collision with Core
+                if(dist < 30 + e.size) {
+                    core.health -= 10; enemies.splice(ei, 1);
+                }
+
+                // Collision with Projectiles (Wave Cancellation)
+                projectiles.forEach((p, pi) => {
+                    if(Math.hypot(e.x - p.x, e.y - p.y) < e.size) {
+                        enemies.splice(ei, 1); projectiles.splice(pi, 1);
+                    }
+                });
+
+                // Draw Enemy (Jagged shape)
+                ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(frame/10);
+                ctx.beginPath();
+                for(let i=0; i<6; i++) {
+                    let angle = (Math.PI*2/6)*i;
+                    let r = e.size * (i%2===0 ? 1 : 0.5);
+                    ctx.lineTo(Math.cos(angle)*r, Math.sin(angle)*r);
+                }
+                ctx.fillStyle = '#ff003c'; ctx.fill(); ctx.restore();
+            });
+
+            // Update UI
+            document.getElementById('healthFill').style.width = core.health + "%";
+            document.getElementById('heatFill').style.width = core.heat + "%";
+
+            if(core.health > 0) requestAnimationFrame(gameLoop);
+            else {
+                ctx.fillStyle = 'red'; ctx.font = "40px Courier"; ctx.fillText("CORE FREQUENCY COLLAPSED", core.x-250, core.y);
+            }
+        }
+        gameLoop();
+    </script>
+</body>
+</html>

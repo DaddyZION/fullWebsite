@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Neural Symphony: The Math Orchestrator</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+            --bg: #0b0e14;
+            --panel: #151a25;
+            --border: #2a3040;
+            --accent: #3b82f6; /* Blue */
+            --gradient-pos: #10b981; /* Green */
+            --gradient-neg: #ef4444; /* Red */
+            --text-main: #e2e8f0;
+            --text-dim: #94a3b8;
+            --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-main);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            margin: 0;
+            display: grid;
+            grid-template-rows: 60px 1fr 200px;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* HEADER */
+        header {
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            justify-content: space-between;
+            background: var(--panel);
+        }
+        h1 { margin: 0; font-size: 1.2rem; letter-spacing: 1px; color: var(--accent); text-transform: uppercase; }
+        .controls { display: flex; gap: 10px; align-items: center; }
+
+        /* MAIN CONTENT GRID */
+        .main-stage {
+            display: grid;
+            grid-template-columns: 300px 1fr 300px; /* Input, Network, Output/Stats */
+            gap: 1px;
+            background: var(--border); /* Creates border lines */
+            overflow: hidden;
+        }
+
+        .column {
+            background: var(--bg);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+        }
+
+        /* CANVAS STYLING */
+        canvas {
+            border-radius: 4px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+            cursor: crosshair;
+            background: #000;
+        }
+
+        #networkCanvas { background: transparent; box-shadow: none; cursor: default; }
+
+        /* MATRIX FOOTER */
+        .matrix-deck {
+            background: var(--panel);
+            border-top: 1px solid var(--border);
+            padding: 15px;
+            display: flex;
+            gap: 20px;
+            overflow-x: auto;
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+        }
+
+        .matrix-box {
+            min-width: 150px;
+            background: #000;
+            border: 1px solid #333;
+            border-radius: 4px;
+            padding: 10px;
+        }
+        .matrix-title { color: var(--accent); margin-bottom: 5px; font-weight: bold; }
+        .matrix-grid { 
+            display: grid; 
+            gap: 2px;
+        }
+        .m-cell {
+            background: #111;
+            color: #555;
+            text-align: right;
+            padding: 2px;
+        }
+        .m-cell.active { color: #fff; background: #222; }
+
+        /* UI ELEMENTS */
+        button {
+            background: #1e293b; color: #fff; border: 1px solid #334155;
+            padding: 8px 16px; border-radius: 4px; cursor: pointer;
+            font-family: inherit; font-weight: 600; font-size: 0.8rem;
+            transition: 0.2s;
+        }
+        button:hover { background: #334155; border-color: var(--accent); }
+        button.primary { background: var(--accent); border-color: var(--accent); color: #000; }
+        
+        .stat-card {
+            width: 100%; background: var(--panel); 
+            padding: 15px; border-radius: 6px; margin-bottom: 15px;
+            border: 1px solid var(--border);
+        }
+        .stat-label { font-size: 0.7rem; color: var(--text-dim); text-transform: uppercase; }
+        .stat-val { font-size: 1.5rem; font-family: var(--font-mono); color: #fff; }
+
+        /* TOOLTIP */
+        #inspector {
+            position: absolute; pointer-events: none;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid var(--accent);
+            padding: 10px; border-radius: 4px;
+            font-size: 0.75rem; color: #fff;
+            display: none; z-index: 100;
+            backdrop-filter: blur(4px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .insp-row { display: flex; justify-content: space-between; gap: 15px; margin-bottom: 2px; }
+        .insp-val { font-family: var(--font-mono); color: var(--accent); }
+        
+    </style>
+</head>
+<body>
+
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <ul class="nav-links">
+            <li><a href="index.html">← Back to Home</a></li>
+            <li><a href="NN%20visualiser.html">NN Visualizer</a></li>
+            <li><a href="imag.html">Teach-a-Bot</a></li>
+            <li><a href="gradient.html">Gradient Descent</a></li>
+        </ul>
+    </nav>
+
+    <header style="margin-top: 50px;">
+        <div style="display:flex; flex-direction:column;">
+            <h1>Neural Symphony</h1>
+            <span style="font-size:0.7rem; color:var(--text-dim)">Visualizing Matrix Operations & Gradients</span>
+        </div>
+        
+        <div class="controls">
+            <span style="font-size:0.8rem; color:#aaa;">Simulation Speed:</span>
+            <input type="range" min="1" max="60" value="30" id="speedSlider" style="width:100px;">
+            <div style="width:1px; height:20px; background:#333; margin:0 10px;"></div>
+            <button onclick="togglePlay()" id="btnPlay" class="primary">⏸ Pause</button>
+            <button onclick="resetApp()">↻ Reset</button>
+        </div>
+    </header>
+
+    <div class="main-stage">
+        <div class="column">
+            <div style="width:100%; display:flex; justify-content:space-between; margin-bottom:10px;">
+                <span class="stat-label">Input Space (2D)</span>
+                <span class="stat-label" style="color:var(--accent)">Draw Here</span>
+            </div>
+            <canvas id="inputCanvas" width="260" height="260"></canvas>
+            
+            <div class="stat-card" style="margin-top:20px;">
+                <div class="stat-label">Training Data</div>
+                <div class="stat-val" id="dataCount">0</div>
+                <div style="font-size:0.7rem; color:#666; margin-top:5px;">Points (Blue=1, Orange=0)</div>
+            </div>
+            
+            <div style="display:flex; gap:10px; width:100%;">
+                <button onclick="clearData()" style="flex:1;">Clear</button>
+                <button onclick="loadSpiral()" style="flex:1;">🌀 Spiral</button>
+            </div>
+        </div>
+
+        <div class="column" style="background: #0f1218; justify-content: center;">
+            <canvas id="networkCanvas" width="600" height="400"></canvas>
+            <div id="inspector">
+                </div>
+        </div>
+
+        <div class="column">
+            <div style="width:100%; display:flex; justify-content:space-between; margin-bottom:10px;">
+                <span class="stat-label">Decision Boundary</span>
+                <span class="stat-label">Prediction</span>
+            </div>
+            <canvas id="outputCanvas" width="260" height="260"></canvas>
+
+            <div class="stat-card" style="margin-top:20px;">
+                <div class="stat-label">Loss (MSE)</div>
+                <div class="stat-val" id="lossDisplay" style="color:#ef4444">0.0000</div>
+            </div>
+            
+            <div class="stat-card">
+                <div class="stat-label">Epoch</div>
+                <div class="stat-val" id="epochDisplay">0</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="matrix-deck">
+        <div style="display:flex; align-items:center; width: 100px; color:#666; font-size:0.7rem;">
+            LIVE MATRIX INSPECTOR<br>(Weights & Biases)
+        </div>
+        
+        <div class="matrix-box">
+            <div class="matrix-title">Layer 1 Weights (2x6)</div>
+            <div id="matW1" class="matrix-grid" style="grid-template-columns: repeat(2, 1fr);"></div>
+        </div>
+
+        <div class="matrix-box">
+            <div class="matrix-title">Layer 1 Biases (6x1)</div>
+            <div id="matB1" class="matrix-grid" style="grid-template-columns: 1fr;"></div>
+        </div>
+
+        <div style="width:1px; background:#333;"></div>
+
+        <div class="matrix-box">
+            <div class="matrix-title">Layer 2 Weights (6x6)</div>
+            <div id="matW2" class="matrix-grid" style="grid-template-columns: repeat(6, 1fr);"></div>
+        </div>
+        
+        <div class="matrix-box">
+            <div class="matrix-title">Output Weights (6x1)</div>
+            <div id="matW3" class="matrix-grid" style="grid-template-columns: repeat(6, 1fr);"></div>
+        </div>
+    </div>
+
+<script>
+/**
+ * --- 1. MATH LIBRARY (RAW MATRIX OPS) ---
+ * No libraries. Pure JS math to show exactly what's happening.
+ */
+class Matrix {
+    constructor(rows, cols) {
+        this.rows = rows;
+        this.cols = cols;
+        this.data = new Float32Array(rows * cols).fill(0);
+    }
+    
+    // Static Initializers
+    static fromArray(arr) {
+        let m = new Matrix(arr.length, 1);
+        m.data.set(arr);
+        return m;
+    }
+    
+    randomize() {
+        for(let i=0; i<this.data.length; i++) 
+            this.data[i] = (Math.random() * 2 - 1) * Math.sqrt(2 / this.cols); // He Init
+    }
+
+    // Operations
+    static multiply(a, b) {
+        if(a.cols !== b.rows) return null;
+        let result = new Matrix(a.rows, b.cols);
+        for(let i=0; i<a.rows; i++) {
+            for(let j=0; j<b.cols; j++) {
+                let sum = 0;
+                for(let k=0; k<a.cols; k++) {
+                    sum += a.data[i * a.cols + k] * b.data[k * b.cols + j];
+                }
+                result.data[i * b.cols + j] = sum;
+            }
+        }
+        return result;
+    }
+
+    add(n) {
+        for(let i=0; i<this.data.length; i++) this.data[i] += n.data[i];
+    }
+    
+    map(func) {
+        for(let i=0; i<this.data.length; i++) this.data[i] = func(this.data[i]);
+    }
+
+    // Needed for visualization
+    static transpose(m) {
+        let result = new Matrix(m.cols, m.rows);
+        for(let i=0; i<m.rows; i++) {
+            for(let j=0; j<m.cols; j++) {
+                result.data[j * m.rows + i] = m.data[i * m.cols + j];
+            }
+        }
+        return result;
+    }
+    
+    // Helper to get value at row, col
+    get(r, c) { return this.data[r * this.cols + c]; }
+    set(r, c, v) { this.data[r * this.cols + c] = v; }
+}
+
+// Activation Functions
+const sigmoid = x => 1 / (1 + Math.exp(-x));
+const dsigmoid = y => y * (1 - y);
+const tanh = x => Math.tanh(x);
+const dtanh = y => 1 - y * y;
+
+/**
+ * --- 2. THE NEURAL NETWORK ---
+ * Topology: [2 Inputs] -> [6 Hidden] -> [6 Hidden] -> [1 Output]
+ */
+class NeuralNetwork {
+    constructor() {
+        // Architecture
+        this.inputSize = 2;
+        this.hiddenSize = 6;
+        this.outputSize = 1;
+        this.lr = 0.05;
+
+        // Layer 1
+        this.w1 = new Matrix(this.hiddenSize, this.inputSize); this.w1.randomize();
+        this.b1 = new Matrix(this.hiddenSize, 1);
+        
+        // Layer 2
+        this.w2 = new Matrix(this.hiddenSize, this.hiddenSize); this.w2.randomize();
+        this.b2 = new Matrix(this.hiddenSize, 1);
+
+        // Output Layer
+        this.w3 = new Matrix(this.outputSize, this.hiddenSize); this.w3.randomize();
+        this.b3 = new Matrix(this.outputSize, 1);
+
+        // Cache for Backprop & Viz
+        this.z1 = null; this.a1 = null;
+        this.z2 = null; this.a2 = null;
+        this.z3 = null; this.a3 = null;
+    }
+
+    forward(inputArr) {
+        let input = Matrix.fromArray(inputArr);
+        
+        // L1
+        let h1 = Matrix.multiply(this.w1, input);
+        h1.add(this.b1);
+        this.z1 = h1; // Pre-activation
+        h1.map(tanh);
+        this.a1 = h1; // Post-activation
+
+        // L2
+        let h2 = Matrix.multiply(this.w2, h1);
+        h2.add(this.b2);
+        this.z2 = h2;
+        h2.map(tanh);
+        this.a2 = h2;
+
+        // Out
+        let out = Matrix.multiply(this.w3, h2);
+        out.add(this.b3);
+        out.map(sigmoid);
+        this.a3 = out;
+
+        return out.data[0];
+    }
+
+    train(inputArr, targetArr) {
+        // Forward
+        this.forward(inputArr);
+
+        // Errors & Gradients
+        let targets = Matrix.fromArray(targetArr);
+        
+        // Output Error (MSE Derivative simplified)
+        let outputErrors = new Matrix(1, 1);
+        outputErrors.data[0] = targets.data[0] - this.a3.data[0];
+
+        // --- BACKPROPAGATION ---
+        
+        // Output -> L2
+        let gradients = new Matrix(1, 1);
+        gradients.data[0] = outputErrors.data[0] * dsigmoid(this.a3.data[0]);
+        gradients.data[0] *= this.lr;
+        
+        let a2_T = Matrix.transpose(this.a2);
+        let w3_deltas = Matrix.multiply(gradients, a2_T);
+        
+        this.w3.add(w3_deltas);
+        this.b3.add(gradients);
+
+        // L2 -> L1
+        let w3_T = Matrix.transpose(this.w3);
+        let l2_errors = Matrix.multiply(w3_T, outputErrors); // Correct error propagation
+        
+        let l2_gradients = new Matrix(this.hiddenSize, 1);
+        for(let i=0; i<l2_gradients.data.length; i++) {
+            l2_gradients.data[i] = l2_errors.data[i] * dtanh(this.a2.data[i]) * this.lr;
+        }
+
+        let a1_T = Matrix.transpose(this.a1);
+        let w2_deltas = Matrix.multiply(l2_gradients, a1_T);
+
+        this.w2.add(w2_deltas);
+        this.b2.add(l2_gradients);
+
+        // L1 -> Input
+        let w2_T = Matrix.transpose(this.w2);
+        let l1_errors = Matrix.multiply(w2_T, l2_errors);
+
+        let l1_gradients = new Matrix(this.hiddenSize, 1);
+        for(let i=0; i<l1_gradients.data.length; i++) {
+            l1_gradients.data[i] = l1_errors.data[i] * dtanh(this.a1.data[i]) * this.lr;
+        }
+
+        let input_T = Matrix.transpose(Matrix.fromArray(inputArr));
+        let w1_deltas = Matrix.multiply(l1_gradients, input_T);
+
+        this.w1.add(w1_deltas);
+        this.b1.add(l1_gradients);
+
+        return Math.abs(outputErrors.data[0]);
+    }
+}
+
+/**
+ * --- 3. VISUALIZATION ENGINE ---
+ */
+const nn = new NeuralNetwork();
+const netCanvas = document.getElementById('networkCanvas');
+const netCtx = netCanvas.getContext('2d');
+const inspector = document.getElementById('inspector');
+
+// Layout Config
+const layers = [
+    { x: 50, nodes: 2, label: "Input" },
+    { x: 220, nodes: 6, label: "Hidden 1" },
+    { x: 390, nodes: 6, label: "Hidden 2" },
+    { x: 550, nodes: 1, label: "Output" }
+];
+
+// Calculate node positions
+function getNodePos(layerIdx, nodeIdx) {
+    let layer = layers[layerIdx];
+    let h = netCanvas.height;
+    let spacing = h / (layer.nodes + 1);
+    return { x: layer.x, y: spacing * (nodeIdx + 1) };
+}
+
+function drawNetwork() {
+    netCtx.clearRect(0, 0, netCanvas.width, netCanvas.height);
+    
+    // Draw Connections
+    // L1 Connections (Input -> H1)
+    drawLayerConnections(0, 1, nn.w1);
+    // L2 Connections (H1 -> H2)
+    drawLayerConnections(1, 2, nn.w2);
+    // Out Connections (H2 -> Out)
+    drawLayerConnections(2, 3, nn.w3);
+
+    // Draw Nodes
+    layers.forEach((l, lIdx) => {
+        for(let i=0; i<l.nodes; i++) {
+            let pos = getNodePos(lIdx, i);
+            
+            // Node Fill Color (Activation)
+            let val = 0;
+            if(lIdx===1 && nn.a1) val = nn.a1.data[i];
+            if(lIdx===2 && nn.a2) val = nn.a2.data[i];
+            if(lIdx===3 && nn.a3) val = nn.a3.data[i];
+            
+            // Normalize tanh (-1 to 1) to (0 to 1) for color
+            let brightness = (val + 1) / 2 * 255;
+            if(lIdx===3) brightness = val * 255; // Sigmoid is 0-1
+
+            netCtx.beginPath();
+            netCtx.arc(pos.x, pos.y, 10, 0, Math.PI*2);
+            netCtx.fillStyle = `rgb(${brightness}, ${brightness}, ${brightness})`;
+            netCtx.strokeStyle = '#fff';
+            netCtx.lineWidth = 2;
+            netCtx.fill();
+            netCtx.stroke();
+            
+            // Node Label (for inspector hit-testing)
+            // (Skipped for clean visual, handled by mousemove)
+        }
+        
+        // Layer Label
+        netCtx.fillStyle = '#94a3b8';
+        netCtx.font = '10px sans-serif';
+        netCtx.textAlign = 'center';
+        netCtx.fillText(l.label, l.x, 20);
+    });
+}
+
+function drawLayerConnections(l1Idx, l2Idx, weightsMatrix) {
+    let l1 = layers[l1Idx];
+    let l2 = layers[l2Idx];
+    
+    for(let i=0; i<l2.nodes; i++) { // To Node
+        for(let j=0; j<l1.nodes; j++) { // From Node
+            let p1 = getNodePos(l1Idx, j);
+            let p2 = getNodePos(l2Idx, i);
+            
+            // Get Weight
+            // Matrix structure: rows = dest nodes, cols = src nodes
+            let w = weightsMatrix.get(i, j);
+            
+            netCtx.beginPath();
+            netCtx.moveTo(p1.x, p1.y);
+            netCtx.lineTo(p2.x, p2.y);
+            
+            // Style based on weight
+            let alpha = Math.min(Math.abs(w), 1) * 0.8 + 0.1;
+            netCtx.strokeStyle = w > 0 ? `rgba(16, 185, 129, ${alpha})` : `rgba(239, 68, 68, ${alpha})`; // Green/Red
+            netCtx.lineWidth = Math.min(Math.abs(w) * 2, 4);
+            netCtx.stroke();
+        }
+    }
+}
+
+/**
+ * --- 4. APP LOGIC & UTILS ---
+ */
+const inCanvas = document.getElementById('inputCanvas');
+const inCtx = inCanvas.getContext('2d');
+const outCanvas = document.getElementById('outputCanvas');
+const outCtx = outCanvas.getContext('2d');
+
+let dataPoints = [];
+let epoch = 0;
+let isPaused = false;
+let isDrawing = false;
+let drawLabel = 1;
+
+// Load Data
+function loadSpiral() {
+    dataPoints = [];
+    for(let i=0; i<150; i++) {
+        let r = i/150 * 0.45; let t = 1.75 * i/150 * 2*Math.PI;
+        dataPoints.push({x: 0.5+r*Math.cos(t), y: 0.5+r*Math.sin(t), l: 1});
+        dataPoints.push({x: 0.5+r*Math.cos(t+Math.PI), y: 0.5+r*Math.sin(t+Math.PI), l: 0});
+    }
+    document.getElementById('dataCount').innerText = dataPoints.length;
+}
+
+function clearData() {
+    dataPoints = []; epoch = 0;
+    nn.w1.randomize(); nn.w2.randomize(); nn.w3.randomize();
+    document.getElementById('dataCount').innerText = 0;
+}
+
+// Input Interaction
+inCanvas.addEventListener('mousedown', e => {
+    isDrawing = true;
+    drawLabel = e.button === 2 ? 0 : 1; // Right click = 0
+});
+inCanvas.addEventListener('mousemove', e => {
+    if(isDrawing) {
+        let r = inCanvas.getBoundingClientRect();
+        dataPoints.push({
+            x: (e.clientX - r.left)/260,
+            y: (e.clientY - r.top)/260,
+            l: drawLabel
+        });
+        document.getElementById('dataCount').innerText = dataPoints.length;
+    }
+});
+window.addEventListener('mouseup', () => isDrawing = false);
+inCanvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// Inspector Logic (Mouseover Network)
+netCanvas.addEventListener('mousemove', e => {
+    let r = netCanvas.getBoundingClientRect();
+    let mx = e.clientX - r.left;
+    let my = e.clientY - r.top;
+    let found = false;
+
+    // Check Nodes
+    layers.forEach((l, lIdx) => {
+        for(let i=0; i<l.nodes; i++) {
+            let pos = getNodePos(lIdx, i);
+            let dist = Math.hypot(pos.x - mx, pos.y - my);
+            if(dist < 12) {
+                showTooltip(e.clientX, e.clientY, `Node [L${lIdx}, N${i}]`, 
+                    lIdx===0 ? "Input" : (lIdx===3 ? nn.a3?.data[i].toFixed(4) : nn.a1?.data[i].toFixed(4)));
+                found = true;
+            }
+        }
+    });
+    if(!found) inspector.style.display = 'none';
+});
+
+function showTooltip(x, y, title, val) {
+    inspector.style.display = 'block';
+    inspector.style.left = (x + 15) + 'px';
+    inspector.style.top = (y + 15) + 'px';
+    inspector.innerHTML = `<div style="color:#aaa; border-bottom:1px solid #444; margin-bottom:4px;">${title}</div>
+                           <div class="insp-row"><span>Activation:</span> <span class="insp-val">${val}</span></div>`;
+}
+
+// Matrix Deck Renderer
+function updateMatrices() {
+    renderMatrixHTML('matW1', nn.w1);
+    renderMatrixHTML('matB1', nn.b1);
+    renderMatrixHTML('matW2', nn.w2);
+    renderMatrixHTML('matW3', nn.w3);
+}
+
+function renderMatrixHTML(id, matrix) {
+    let el = document.getElementById(id);
+    // Only rebuild if empty (structure doesn't change)
+    if(el.children.length === 0) {
+        let html = '';
+        for(let i=0; i<matrix.data.length; i++) html += `<div class="m-cell" id="${id}_${i}"></div>`;
+        el.innerHTML = html;
+    }
+    // Update values
+    for(let i=0; i<matrix.data.length; i++) {
+        let cell = document.getElementById(`${id}_${i}`);
+        let v = matrix.data[i];
+        cell.innerText = v.toFixed(2);
+        cell.style.color = v > 0 ? '#10b981' : '#ef4444';
+    }
+}
+
+// Main Loop
+function loop() {
+    if(!isPaused && dataPoints.length > 0) {
+        let steps = parseInt(document.getElementById('speedSlider').value);
+        let loss = 0;
+        
+        for(let k=0; k<steps; k++) {
+            let p = dataPoints[Math.floor(Math.random()*dataPoints.length)];
+            loss = nn.train([p.x, p.y], [p.l]);
+        }
+        epoch += steps;
+        
+        document.getElementById('lossDisplay').innerText = loss.toFixed(5);
+        document.getElementById('epochDisplay').innerText = epoch;
+    }
+
+    // Render Scenes
+    drawInputSpace();
+    drawOutputSpace();
+    drawNetwork();
+    
+    // Slow update for DOM heavy matrix panel
+    if(epoch % 5 === 0) updateMatrices();
+
+    requestAnimationFrame(loop);
+}
+
+function drawInputSpace() {
+    inCtx.clearRect(0,0,260,260);
+    // Draw Points
+    dataPoints.forEach(p => {
+        inCtx.beginPath();
+        inCtx.arc(p.x*260, p.y*260, 3, 0, Math.PI*2);
+        inCtx.fillStyle = p.l===1 ? '#3b82f6' : '#f59e0b'; // Blue/Orange
+        inCtx.fill();
+    });
+}
+
+function drawOutputSpace() {
+    // Low-res heatmap
+    let res = 10;
+    for(let x=0; x<260; x+=res) {
+        for(let y=0; y<260; y+=res) {
+            let out = nn.forward([x/260, y/260]);
+            outCtx.fillStyle = `rgba(${255 * (1-out)}, ${255 * out * 0.8}, ${255 * (1-out) * 0.5}, 0.8)`; // Orange to Blue gradient
+            outCtx.fillRect(x, y, res, res);
+        }
+    }
+}
+
+function togglePlay() {
+    isPaused = !isPaused;
+    document.getElementById('btnPlay').innerText = isPaused ? "▶ Resume" : "⏸ Pause";
+}
+
+function resetApp() {
+    clearData();
+    nn.w1.randomize(); nn.w2.randomize(); nn.w3.randomize();
+}
+
+// Boot
+loadSpiral();
+loop();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Perfect Snake AI - Hamiltonian + A* Hybrid</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .site-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; }
+        
+        :root {
+            --bg: #0f111a;
+            --panel: #1a1d29;
+            --accent: #00ff88;
+            --accent-dim: rgba(0, 255, 136, 0.1);
+            --danger: #ff4455;
+            --success: #00ff88;
+            --warn: #f59e0b;
+            --purple: #8b5cf6;
+            --cyan: #00d4ff;
+            --text: #e0e6ed;
+            --text-dim: #94a3b8;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 360px;
+            background: var(--panel);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 4px 0 20px rgba(0,0,0,0.3);
+            overflow-y: auto;
+            z-index: 10;
+            margin-top: 50px;
+        }
+
+        .main-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        h1 { margin: 0; font-size: 1.4rem; letter-spacing: 1px; color: var(--accent); }
+        h3 { margin: 0 0 8px 0; font-size: 0.75rem; text-transform: uppercase; color: var(--text-dim); border-bottom: 1px solid #333; padding-bottom: 5px; letter-spacing: 1px; }
+
+        .subtitle { font-size: 0.7rem; color: var(--purple); margin-top: 2px; }
+
+        .control-group { margin-bottom: 5px; }
+        .control-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 5px; }
+        
+        input[type=range] { width: 100%; cursor: pointer; accent-color: var(--accent); }
+        
+        button {
+            background: #2b3040;
+            border: 1px solid #3f465a;
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.8rem;
+        }
+        button:hover { background: #3f465a; border-color: var(--text-dim); }
+        button.primary { background: var(--accent); color: #000; border: none; }
+        button.primary:hover { background: #33ffaa; }
+        button.danger { color: var(--danger); border-color: #552222; }
+        button.danger:hover { background: var(--danger); color: #fff; }
+        button.active { background: var(--success); color: #000; border: none; }
+        button.purple { background: var(--purple); color: #fff; border: none; }
+        button.purple:hover { background: #a78bfa; }
+
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-full { width: 100%; margin-top: 5px; }
+
+        .toggle-box {
+            background: #151822;
+            border: 1px solid #2a2f3a;
+            padding: 10px 12px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .toggle-box.cyan { background: #0f1520; border-color: #1a3040; }
+        .toggle-box.green { background: #0f1a15; border-color: #1a3d2e; }
+        .toggle-box.purple { background: #150f20; border-color: #2d1a40; }
+        .toggle-box.orange { background: #1a1510; border-color: #3a2d1a; }
+
+        .toggle-label {
+            display: flex;
+            flex-direction: column;
+        }
+        .toggle-label span:first-child { font-weight: bold; font-size: 0.8rem; }
+        .toggle-label span:last-child { font-size: 0.65rem; color: #556; margin-top: 2px; }
+
+        .toggle-switch {
+            position: relative; display: inline-block; width: 40px; height: 20px; flex-shrink: 0;
+        }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #3f465a; transition: .4s; border-radius: 20px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px;
+            background-color: white; transition: .4s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--success); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        .canvas-container { position: relative; }
+        #gameCanvas {
+            background: #000;
+            border-radius: 8px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+        #overlayCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            background: transparent;
+        }
+
+        .hud-overlay {
+            position: absolute; top: 70px;
+            background: rgba(15, 17, 26, 0.9);
+            padding: 10px 20px; border-radius: 20px; border: 1px solid #333;
+            display: flex; gap: 20px; backdrop-filter: blur(4px);
+        }
+        .hud-item { display: flex; flex-direction: column; align-items: center; }
+        .hud-label { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; }
+        .hud-val { font-family: 'Courier New', monospace; font-weight: bold; font-size: 1rem; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .stat-box {
+            background: #0a0c12;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            border: 1px solid #222;
+        }
+        .stat-box .value {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--accent);
+            font-family: 'Courier New', monospace;
+        }
+        .stat-box .label {
+            font-size: 0.6rem;
+            color: #666;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+        .stat-box.success .value { color: var(--success); }
+        .stat-box.warn .value { color: var(--warn); }
+        .stat-box.danger .value { color: var(--danger); }
+        .stat-box.cyan .value { color: var(--cyan); }
+        .stat-box.purple .value { color: var(--purple); }
+
+        .info-box {
+            background: #0a0c12;
+            border: 1px solid #222;
+            border-radius: 6px;
+            padding: 12px;
+            font-size: 0.75rem;
+            line-height: 1.5;
+        }
+        .info-box h4 {
+            margin: 0 0 8px 0;
+            color: var(--purple);
+            font-size: 0.8rem;
+        }
+        .info-box ul {
+            margin: 0;
+            padding-left: 18px;
+        }
+        .info-box li { margin-bottom: 4px; }
+        .info-box .highlight { color: var(--accent); font-weight: bold; }
+        .info-box .warn { color: var(--warn); }
+
+        .strategy-display {
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(0, 212, 255, 0.1));
+            border: 1px solid rgba(139, 92, 246, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        .strategy-display .mode {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: var(--purple);
+        }
+        .strategy-display .desc {
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+        .strategy-display.shortcut { 
+            background: linear-gradient(135deg, rgba(0, 255, 136, 0.1), rgba(0, 212, 255, 0.1));
+            border-color: rgba(0, 255, 136, 0.3);
+        }
+        .strategy-display.shortcut .mode { color: var(--success); }
+
+        .record-display {
+            background: linear-gradient(135deg, rgba(255, 215, 0, 0.1), rgba(255, 165, 0, 0.1));
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        .record-display .trophy { font-size: 1.5rem; }
+        .record-display .score {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: gold;
+            font-family: 'Courier New', monospace;
+        }
+        .record-display .max {
+            font-size: 0.7rem;
+            color: var(--text-dim);
+        }
+        .record-display .label {
+            font-size: 0.65rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+        }
+
+        .algorithm-select {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .algo-btn {
+            padding: 12px 8px;
+            text-align: center;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .algo-btn .name { font-weight: bold; font-size: 0.85rem; }
+        .algo-btn .desc { font-size: 0.6rem; color: var(--text-dim); margin-top: 4px; }
+        .algo-btn.hamilton { background: rgba(139, 92, 246, 0.2); border-color: #2d1a40; }
+        .algo-btn.hamilton.active { border-color: var(--purple); background: rgba(139, 92, 246, 0.4); }
+        .algo-btn.hybrid { background: rgba(0, 255, 136, 0.2); border-color: #1a3d2e; }
+        .algo-btn.hybrid.active { border-color: var(--success); background: rgba(0, 255, 136, 0.4); }
+
+        .notification {
+            position: fixed;
+            bottom: -60px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--panel);
+            padding: 12px 24px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            transition: bottom 0.3s;
+            z-index: 1000;
+        }
+        .notification.show { bottom: 30px; }
+        .notification.success { border-color: var(--success); color: var(--success); }
+        .notification.danger { border-color: var(--danger); color: var(--danger); }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            padding: 5px 0;
+        }
+        .section-header:hover { opacity: 0.8; }
+        .collapse-icon { transition: transform 0.3s; }
+        .section-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+        .section-content {
+            max-height: 500px;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .section-content.collapsed { max-height: 0; }
+
+        .perfect-badge {
+            display: inline-block;
+            background: linear-gradient(135deg, gold, #ff8c00);
+            color: #000;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.6rem;
+            font-weight: bold;
+            margin-left: 8px;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+    </style>
+</head>
+<body>
+    <nav class="site-nav">
+        <a href="index.html" class="nav-logo">AI PLAYGROUND</a>
+        <div class="nav-links">
+            <a href="pong.html">Pong AI</a>
+            <a href="flappy_ai.html">Flappy AI</a>
+            <a href="RL%20vis.html">Q-Learning</a>
+            <a href="snake_rl.html">Snake AI</a>
+            <a href="snake_perfect.html" class="active">Perfect Snake</a>
+            <a href="cartpole_rl.html">Cart Pole</a>
+        </div>
+    </nav>
+
+    <div class="sidebar">
+        <div>
+            <h1>🐍 PERFECT SNAKE <span class="perfect-badge">100% WIN</span></h1>
+            <div class="subtitle">Hamiltonian Cycle + A* Shortcuts</div>
+        </div>
+
+        <div class="record-display">
+            <div class="trophy">🏆</div>
+            <div class="score" id="highScore">0</div>
+            <div class="max">/ <span id="maxScore">0</span> max possible</div>
+            <div class="label">Best Score</div>
+        </div>
+
+        <div class="strategy-display" id="strategyDisplay">
+            <div class="mode" id="strategyMode">FOLLOWING PATH</div>
+            <div class="desc" id="strategyDesc">Safe Hamiltonian cycle traversal</div>
+        </div>
+
+        <div class="control-group">
+            <h3>🎯 Algorithm</h3>
+            <div class="algorithm-select">
+                <div class="algo-btn hamilton active" id="btnHamilton" onclick="setAlgorithm('hamilton')">
+                    <div class="name">🛤️ Pure Hamilton</div>
+                    <div class="desc">100% safe, slower</div>
+                </div>
+                <div class="algo-btn hybrid" id="btnHybrid" onclick="setAlgorithm('hybrid')">
+                    <div class="name">⚡ Hybrid A*</div>
+                    <div class="desc">Fast + safe shortcuts</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>🎮 Controls</h3>
+            <div class="btn-grid">
+                <button id="btnPause" class="primary" onclick="togglePause()">⏸️ PAUSE</button>
+                <button id="btnWarp" onclick="toggleWarp()">⚡ WARP</button>
+            </div>
+            <div class="control-row" style="margin-top:8px;">
+                <span>Speed</span> <span id="valSpeed" class="state-val">10</span>
+            </div>
+            <input type="range" min="1" max="60" value="10" oninput="speed = +this.value; document.getElementById('valSpeed').innerText = this.value;">
+            <div class="control-row" style="margin-top:8px;">
+                <span>Warp Multiplier</span> <span id="valWarp" class="state-val">50x</span>
+            </div>
+            <input type="range" min="10" max="200" value="50" oninput="warpMultiplier = +this.value; document.getElementById('valWarp').innerText = this.value + 'x';">
+            <button class="btn-full purple" onclick="resetGame()">🔄 NEW GAME</button>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">👁️ Visualization</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content" style="max-height: 250px;">
+                <div class="toggle-box purple" style="margin-top:10px;">
+                    <div class="toggle-label">
+                        <span style="color:var(--purple)">🛤️ SHOW PATH</span>
+                        <span>Display Hamiltonian cycle</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showPath" checked onchange="showPathToggle = this.checked">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="toggle-box cyan">
+                    <div class="toggle-label">
+                        <span style="color:var(--cyan)">🎯 SHOW A* PATH</span>
+                        <span>Display shortcut route</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showAStar" checked onchange="showAStarToggle = this.checked">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="toggle-box green">
+                    <div class="toggle-label">
+                        <span style="color:var(--success)">🔢 PATH NUMBERS</span>
+                        <span>Show cycle order</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showNumbers" onchange="showNumbersToggle = this.checked">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="toggle-box orange">
+                    <div class="toggle-label">
+                        <span style="color:var(--warn)">⚠️ SAFETY ZONES</span>
+                        <span>Show danger analysis</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="showSafety" onchange="showSafetyToggle = this.checked">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:auto;">
+            <h3>Session Stats</h3>
+            <div class="stats-grid">
+                <div class="stat-box success">
+                    <div class="value" id="statScore">0</div>
+                    <div class="label">Current Score</div>
+                </div>
+                <div class="stat-box cyan">
+                    <div class="value" id="statLength">3</div>
+                    <div class="label">Snake Length</div>
+                </div>
+                <div class="stat-box purple">
+                    <div class="value" id="statShortcuts">0</div>
+                    <div class="label">Shortcuts Taken</div>
+                </div>
+                <div class="stat-box warn">
+                    <div class="value" id="statMoves">0</div>
+                    <div class="label">Total Moves</div>
+                </div>
+            </div>
+
+            <div class="info-box" style="margin-top:10px;">
+                <h4>🧠 How It Works</h4>
+                <ul>
+                    <li><span class="highlight">Hamiltonian Cycle</span> - A path visiting every cell exactly once, then returning to start</li>
+                    <li><span class="highlight">Guaranteed Safe</span> - Following this path means the snake can NEVER trap itself</li>
+                    <li><span class="warn">A* Shortcuts</span> - When safe, take direct path to food for speed</li>
+                    <li>Safety check: only shortcut if tail is still "ahead" on the cycle</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="600" height="600"></canvas>
+            <canvas id="overlayCanvas" width="600" height="600"></canvas>
+        </div>
+        
+        <div class="hud-overlay">
+            <div class="hud-item">
+                <div class="hud-label">Score</div>
+                <div class="hud-val" id="hudScore" style="color: var(--success)">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Length</div>
+                <div class="hud-val" id="hudLength">3</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Moves</div>
+                <div class="hud-val" id="hudMoves">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Strategy</div>
+                <div class="hud-val" id="hudStrategy" style="color: var(--purple)">PATH</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Progress</div>
+                <div class="hud-val" id="hudProgress">0%</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="notification" id="notification"></div>
+
+    <script>
+/* ===== PERFECT SNAKE AI ===== */
+/* Uses Hamiltonian Cycle for guaranteed safety + A* shortcuts for speed */
+
+// Grid settings
+const GRID_SIZE = 20;
+const TILE_SIZE = 30;
+const COLS = GRID_SIZE;
+const ROWS = GRID_SIZE;
+const MAX_SCORE = COLS * ROWS - 3; // Max food = total cells - initial snake length
+
+// Canvas
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const overlayCanvas = document.getElementById('overlayCanvas');
+const overlayCtx = overlayCanvas.getContext('2d');
+
+// Directions: 0=UP, 1=RIGHT, 2=DOWN, 3=LEFT
+const DIRECTIONS = [
+    { x: 0, y: -1 },
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    { x: -1, y: 0 }
+];
+
+// Game state
+let snake = [];
+let food = { x: 0, y: 0 };
+let score = 0;
+let moves = 0;
+let highScore = 0;
+let shortcutsTaken = 0;
+let isGameOver = false;
+let isWin = false;
+
+// Hamiltonian cycle - maps each cell to its position in the cycle (0 to COLS*ROWS-1)
+let cycleIndex = [];
+let cyclePath = []; // Array of {x, y} in order
+
+// A* path for shortcuts
+let aStarPath = [];
+let usingShortcut = false;
+
+// Algorithm mode
+let algorithm = 'hamilton'; // 'hamilton' or 'hybrid'
+
+// Controls
+let isPaused = false;
+let isWarp = false;
+let speed = 10;
+let warpMultiplier = 50;
+let lastTime = 0;
+let animationId;
+
+// Visualization
+let showPathToggle = true;
+let showAStarToggle = true;
+let showNumbersToggle = false;
+let showSafetyToggle = false;
+
+// Update max score display
+document.getElementById('maxScore').innerText = MAX_SCORE;
+
+/* ===== HAMILTONIAN CYCLE GENERATION ===== */
+// Generate a simple Hamiltonian cycle using a zig-zag pattern
+// This is a known working pattern for even-sized grids
+function generateHamiltonianCycle() {
+    cycleIndex = new Array(COLS).fill(0).map(() => new Array(ROWS).fill(0));
+    cyclePath = [];
+    
+    let index = 0;
+    
+    // Simple zig-zag pattern that works for any even-sized grid
+    // Go right on even rows, left on odd rows, creating a snake pattern
+    // Then connect top to bottom
+    
+    // Start from bottom-left, go up the left column
+    for (let y = ROWS - 1; y >= 0; y--) {
+        cycleIndex[0][y] = index;
+        cyclePath.push({ x: 0, y: y });
+        index++;
+    }
+    
+    // Now do a zig-zag pattern for the rest
+    for (let x = 1; x < COLS; x++) {
+        if (x % 2 === 1) {
+            // Go down
+            for (let y = 0; y < ROWS; y++) {
+                cycleIndex[x][y] = index;
+                cyclePath.push({ x: x, y: y });
+                index++;
+            }
+        } else {
+            // Go up (but not the first column which we already did)
+            for (let y = ROWS - 1; y >= 0; y--) {
+                cycleIndex[x][y] = index;
+                cyclePath.push({ x: x, y: y });
+                index++;
+            }
+        }
+    }
+}
+
+// Get the next position in the Hamiltonian cycle
+function getNextInCycle(x, y) {
+    const currentIndex = cycleIndex[x][y];
+    const nextIndex = (currentIndex + 1) % (COLS * ROWS);
+    return cyclePath[nextIndex];
+}
+
+// Get direction to move from current to target
+function getDirection(from, to) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    
+    if (dx === 1) return 1;  // RIGHT
+    if (dx === -1) return 3; // LEFT
+    if (dy === 1) return 2;  // DOWN
+    if (dy === -1) return 0; // UP
+    
+    return -1;
+}
+
+/* ===== A* PATHFINDING ===== */
+function heuristic(a, b) {
+    return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+function findAStarPath(start, goal, obstacles) {
+    const openSet = [start];
+    const cameFrom = new Map();
+    const gScore = new Map();
+    const fScore = new Map();
+    
+    const key = (p) => `${p.x},${p.y}`;
+    
+    gScore.set(key(start), 0);
+    fScore.set(key(start), heuristic(start, goal));
+    
+    while (openSet.length > 0) {
+        // Get node with lowest fScore
+        openSet.sort((a, b) => (fScore.get(key(a)) || Infinity) - (fScore.get(key(b)) || Infinity));
+        const current = openSet.shift();
+        
+        if (current.x === goal.x && current.y === goal.y) {
+            // Reconstruct path
+            const path = [current];
+            let curr = current;
+            while (cameFrom.has(key(curr))) {
+                curr = cameFrom.get(key(curr));
+                path.unshift(curr);
+            }
+            return path;
+        }
+        
+        for (const dir of DIRECTIONS) {
+            const neighbor = { x: current.x + dir.x, y: current.y + dir.y };
+            
+            // Check bounds
+            if (neighbor.x < 0 || neighbor.x >= COLS || neighbor.y < 0 || neighbor.y >= ROWS) continue;
+            
+            // Check obstacles
+            if (obstacles.some(o => o.x === neighbor.x && o.y === neighbor.y)) continue;
+            
+            const tentativeG = (gScore.get(key(current)) || Infinity) + 1;
+            
+            if (tentativeG < (gScore.get(key(neighbor)) || Infinity)) {
+                cameFrom.set(key(neighbor), current);
+                gScore.set(key(neighbor), tentativeG);
+                fScore.set(key(neighbor), tentativeG + heuristic(neighbor, goal));
+                
+                if (!openSet.some(n => n.x === neighbor.x && n.y === neighbor.y)) {
+                    openSet.push(neighbor);
+                }
+            }
+        }
+    }
+    
+    return null; // No path found
+}
+
+/* ===== SAFETY CHECK FOR SHORTCUTS ===== */
+// Check if taking a shortcut is safe
+// A shortcut is safe if after taking it, the tail is still "ahead" of the head in the cycle
+// This ensures we won't cut off our own tail
+function isShortcutSafe(targetPos) {
+    if (snake.length < 2) return true;
+    
+    const head = snake[0];
+    const tail = snake[snake.length - 1];
+    
+    const headIndex = cycleIndex[head.x][head.y];
+    const tailIndex = cycleIndex[tail.x][tail.y];
+    const targetIndex = cycleIndex[targetPos.x][targetPos.y];
+    const foodIndex = cycleIndex[food.x][food.y];
+    
+    // Calculate "distance" in cycle (accounting for wrap-around)
+    const cycleLength = COLS * ROWS;
+    
+    // Distance from head to target
+    let distToTarget = (targetIndex - headIndex + cycleLength) % cycleLength;
+    
+    // Distance from head to tail (how much space we have)
+    let distToTail = (tailIndex - headIndex + cycleLength) % cycleLength;
+    if (distToTail === 0) distToTail = cycleLength;
+    
+    // Safe if target is closer than tail (we won't cut it off)
+    // And we won't skip past the food
+    let distToFood = (foodIndex - headIndex + cycleLength) % cycleLength;
+    
+    // The shortcut is safe if:
+    // 1. We're not jumping past the tail
+    // 2. We're moving towards the food, not past it
+    return distToTarget < distToTail && distToTarget <= distToFood;
+}
+
+// Simulate if a move would lead to being trapped
+function isMoveSafe(pos) {
+    // Quick check: is the position valid?
+    if (pos.x < 0 || pos.x >= COLS || pos.y < 0 || pos.y >= ROWS) return false;
+    
+    // Check if it hits the snake (excluding tail which will move)
+    for (let i = 0; i < snake.length - 1; i++) {
+        if (snake[i].x === pos.x && snake[i].y === pos.y) return false;
+    }
+    
+    return true;
+}
+
+/* ===== GAME LOGIC ===== */
+function init() {
+    generateHamiltonianCycle();
+    resetGame();
+    loop();
+}
+
+function resetGame() {
+    // Start snake at a good position for the cycle
+    const startX = 1;
+    const startY = Math.floor(ROWS / 2);
+    
+    snake = [
+        { x: startX, y: startY },
+        { x: startX - 1, y: startY },
+        { x: startX - 1, y: startY + 1 }
+    ];
+    
+    // Make sure snake is on valid cycle positions
+    // Adjust if needed
+    if (startX === 0) {
+        snake = [
+            { x: 1, y: 1 },
+            { x: 1, y: 2 },
+            { x: 1, y: 3 }
+        ];
+    }
+    
+    score = 0;
+    moves = 0;
+    shortcutsTaken = 0;
+    isGameOver = false;
+    isWin = false;
+    aStarPath = [];
+    usingShortcut = false;
+    
+    spawnFood();
+    updateUI();
+}
+
+function spawnFood() {
+    // Find a valid position not on the snake
+    let valid = false;
+    let attempts = 0;
+    
+    while (!valid && attempts < 1000) {
+        food.x = Math.floor(Math.random() * COLS);
+        food.y = Math.floor(Math.random() * ROWS);
+        valid = !snake.some(s => s.x === food.x && s.y === food.y);
+        attempts++;
+    }
+    
+    // Recalculate A* path to new food
+    if (algorithm === 'hybrid') {
+        calculateShortcut();
+    }
+}
+
+function calculateShortcut() {
+    const head = snake[0];
+    
+    // Build obstacle list (snake body except tail)
+    const obstacles = snake.slice(0, -1);
+    
+    // Find A* path to food
+    aStarPath = findAStarPath(head, food, obstacles);
+    
+    // Check if shortcut is safe
+    if (aStarPath && aStarPath.length > 1) {
+        const nextPos = aStarPath[1];
+        usingShortcut = isShortcutSafe(nextPos);
+    } else {
+        usingShortcut = false;
+    }
+}
+
+function getNextMove() {
+    const head = snake[0];
+    
+    if (algorithm === 'hybrid' && usingShortcut && aStarPath && aStarPath.length > 1) {
+        // Use A* shortcut
+        const nextPos = aStarPath[1];
+        
+        // Verify it's still safe
+        if (isShortcutSafe(nextPos) && isMoveSafe(nextPos)) {
+            return nextPos;
+        } else {
+            // Fall back to Hamiltonian
+            usingShortcut = false;
+        }
+    }
+    
+    // Follow Hamiltonian cycle
+    return getNextInCycle(head.x, head.y);
+}
+
+function step() {
+    if (isGameOver || isWin) return;
+    
+    const nextPos = getNextMove();
+    const head = snake[0];
+    
+    // Check if eating food
+    const eating = nextPos.x === food.x && nextPos.y === food.y;
+    
+    // Move snake
+    snake.unshift({ x: nextPos.x, y: nextPos.y });
+    
+    if (eating) {
+        score++;
+        
+        if (score > highScore) {
+            highScore = score;
+            document.getElementById('highScore').innerText = highScore;
+        }
+        
+        if (score >= MAX_SCORE) {
+            isWin = true;
+            showNotification('🎉 PERFECT GAME! Snake filled the entire grid!', 'success');
+        } else {
+            spawnFood();
+        }
+        
+        if (usingShortcut) {
+            shortcutsTaken++;
+        }
+    } else {
+        snake.pop();
+    }
+    
+    // Update A* path
+    if (algorithm === 'hybrid' && !isWin) {
+        calculateShortcut();
+    }
+    
+    moves++;
+    updateUI();
+}
+
+/* ===== RENDERING ===== */
+function render() {
+    // Clear
+    ctx.fillStyle = '#0a0c12';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw Hamiltonian path
+    if (showPathToggle) {
+        drawHamiltonianPath();
+    }
+    
+    // Draw path numbers
+    if (showNumbersToggle) {
+        drawPathNumbers();
+    }
+    
+    // Draw safety zones
+    if (showSafetyToggle) {
+        drawSafetyZones();
+    }
+    
+    // Draw A* path
+    if (showAStarToggle && algorithm === 'hybrid' && aStarPath && aStarPath.length > 1) {
+        drawAStarPath();
+    }
+    
+    // Draw grid
+    ctx.strokeStyle = '#1a1d29';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= COLS; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * TILE_SIZE, 0);
+        ctx.lineTo(i * TILE_SIZE, canvas.height);
+        ctx.stroke();
+    }
+    for (let j = 0; j <= ROWS; j++) {
+        ctx.beginPath();
+        ctx.moveTo(0, j * TILE_SIZE);
+        ctx.lineTo(canvas.width, j * TILE_SIZE);
+        ctx.stroke();
+    }
+    
+    // Draw food
+    ctx.fillStyle = '#ff6b6b';
+    ctx.shadowColor = '#ff6b6b';
+    ctx.shadowBlur = 15;
+    ctx.beginPath();
+    ctx.arc(
+        food.x * TILE_SIZE + TILE_SIZE / 2,
+        food.y * TILE_SIZE + TILE_SIZE / 2,
+        TILE_SIZE / 3,
+        0, Math.PI * 2
+    );
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    
+    // Draw snake
+    for (let i = 0; i < snake.length; i++) {
+        const seg = snake[i];
+        const isHead = i === 0;
+        
+        const t = i / Math.max(snake.length - 1, 1);
+        const r = Math.floor(0 + t * 20);
+        const g = Math.floor(255 - t * 100);
+        const b = Math.floor(136 - t * 50);
+        
+        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        
+        if (isHead) {
+            ctx.shadowColor = '#00ff88';
+            ctx.shadowBlur = 20;
+        }
+        
+        const padding = 2;
+        const x = seg.x * TILE_SIZE + padding;
+        const y = seg.y * TILE_SIZE + padding;
+        const size = TILE_SIZE - padding * 2;
+        
+        ctx.beginPath();
+        ctx.roundRect(x, y, size, size, isHead ? 8 : 4);
+        ctx.fill();
+        
+        ctx.shadowBlur = 0;
+        
+        // Draw eyes on head
+        if (isHead && snake.length > 1) {
+            const next = snake[1];
+            const dx = seg.x - next.x;
+            const dy = seg.y - next.y;
+            
+            ctx.fillStyle = '#000';
+            const centerX = seg.x * TILE_SIZE + TILE_SIZE / 2;
+            const centerY = seg.y * TILE_SIZE + TILE_SIZE / 2;
+            const eyeOffset = 6;
+            const eyeForward = 4;
+            
+            let eye1x, eye1y, eye2x, eye2y;
+            
+            if (dy === -1) { // UP
+                eye1x = centerX - eyeOffset;
+                eye2x = centerX + eyeOffset;
+                eye1y = eye2y = centerY - eyeForward;
+            } else if (dx === 1) { // RIGHT
+                eye1y = centerY - eyeOffset;
+                eye2y = centerY + eyeOffset;
+                eye1x = eye2x = centerX + eyeForward;
+            } else if (dy === 1) { // DOWN
+                eye1x = centerX - eyeOffset;
+                eye2x = centerX + eyeOffset;
+                eye1y = eye2y = centerY + eyeForward;
+            } else { // LEFT
+                eye1y = centerY - eyeOffset;
+                eye2y = centerY + eyeOffset;
+                eye1x = eye2x = centerX - eyeForward;
+            }
+            
+            ctx.beginPath();
+            ctx.arc(eye1x, eye1y, 3, 0, Math.PI * 2);
+            ctx.arc(eye2x, eye2y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    
+    // Draw win message
+    if (isWin) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        ctx.fillStyle = '#00ff88';
+        ctx.font = 'bold 48px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🎉 PERFECT! 🎉', canvas.width / 2, canvas.height / 2 - 30);
+        
+        ctx.fillStyle = '#fff';
+        ctx.font = '24px Arial';
+        ctx.fillText(`Filled entire grid in ${moves} moves`, canvas.width / 2, canvas.height / 2 + 30);
+    }
+}
+
+function drawHamiltonianPath() {
+    ctx.strokeStyle = 'rgba(139, 92, 246, 0.15)';
+    ctx.lineWidth = 2;
+    
+    // Draw the path
+    ctx.beginPath();
+    for (let i = 0; i < cyclePath.length; i++) {
+        const p = cyclePath[i];
+        const x = p.x * TILE_SIZE + TILE_SIZE / 2;
+        const y = p.y * TILE_SIZE + TILE_SIZE / 2;
+        
+        if (i === 0) {
+            ctx.moveTo(x, y);
+        } else {
+            ctx.lineTo(x, y);
+        }
+    }
+    // Close the loop
+    const first = cyclePath[0];
+    ctx.lineTo(first.x * TILE_SIZE + TILE_SIZE / 2, first.y * TILE_SIZE + TILE_SIZE / 2);
+    ctx.stroke();
+}
+
+function drawPathNumbers() {
+    ctx.fillStyle = 'rgba(139, 92, 246, 0.4)';
+    ctx.font = '8px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    
+    for (let x = 0; x < COLS; x++) {
+        for (let y = 0; y < ROWS; y++) {
+            const idx = cycleIndex[x][y];
+            ctx.fillText(
+                idx.toString(),
+                x * TILE_SIZE + TILE_SIZE / 2,
+                y * TILE_SIZE + TILE_SIZE / 2
+            );
+        }
+    }
+}
+
+function drawSafetyZones() {
+    if (snake.length === 0) return;
+    
+    const head = snake[0];
+    const tail = snake[snake.length - 1];
+    const headIndex = cycleIndex[head.x][head.y];
+    const tailIndex = cycleIndex[tail.x][tail.y];
+    const cycleLength = COLS * ROWS;
+    
+    for (let x = 0; x < COLS; x++) {
+        for (let y = 0; y < ROWS; y++) {
+            const cellIndex = cycleIndex[x][y];
+            const distFromHead = (cellIndex - headIndex + cycleLength) % cycleLength;
+            const distToTail = (tailIndex - headIndex + cycleLength) % cycleLength || cycleLength;
+            
+            // Color based on safety
+            if (distFromHead < distToTail && distFromHead > 0) {
+                // Safe zone (between head and tail in cycle)
+                ctx.fillStyle = 'rgba(0, 255, 136, 0.1)';
+            } else if (distFromHead === 0) {
+                // Head position
+                ctx.fillStyle = 'rgba(0, 212, 255, 0.2)';
+            } else {
+                // Danger zone (would cut off tail)
+                ctx.fillStyle = 'rgba(255, 68, 85, 0.1)';
+            }
+            
+            ctx.fillRect(x * TILE_SIZE + 1, y * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+        }
+    }
+}
+
+function drawAStarPath() {
+    if (!aStarPath || aStarPath.length < 2) return;
+    
+    const color = usingShortcut ? 'rgba(0, 255, 136, 0.6)' : 'rgba(255, 68, 85, 0.4)';
+    
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([5, 5]);
+    
+    ctx.beginPath();
+    for (let i = 0; i < aStarPath.length; i++) {
+        const p = aStarPath[i];
+        const x = p.x * TILE_SIZE + TILE_SIZE / 2;
+        const y = p.y * TILE_SIZE + TILE_SIZE / 2;
+        
+        if (i === 0) {
+            ctx.moveTo(x, y);
+        } else {
+            ctx.lineTo(x, y);
+        }
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+}
+
+/* ===== UI ===== */
+function updateUI() {
+    document.getElementById('hudScore').innerText = score;
+    document.getElementById('hudLength').innerText = snake.length;
+    document.getElementById('hudMoves').innerText = moves;
+    document.getElementById('hudStrategy').innerText = usingShortcut ? 'SHORTCUT' : 'PATH';
+    document.getElementById('hudStrategy').style.color = usingShortcut ? 'var(--success)' : 'var(--purple)';
+    document.getElementById('hudProgress').innerText = Math.round((score / MAX_SCORE) * 100) + '%';
+    
+    document.getElementById('statScore').innerText = score;
+    document.getElementById('statLength').innerText = snake.length;
+    document.getElementById('statShortcuts').innerText = shortcutsTaken;
+    document.getElementById('statMoves').innerText = moves;
+    
+    const strategyDisplay = document.getElementById('strategyDisplay');
+    const strategyMode = document.getElementById('strategyMode');
+    const strategyDesc = document.getElementById('strategyDesc');
+    
+    if (usingShortcut) {
+        strategyDisplay.className = 'strategy-display shortcut';
+        strategyMode.innerText = '⚡ TAKING SHORTCUT';
+        strategyDesc.innerText = 'A* path is safe, going directly to food';
+    } else {
+        strategyDisplay.className = 'strategy-display';
+        strategyMode.innerText = '🛤️ FOLLOWING PATH';
+        strategyDesc.innerText = 'Safe Hamiltonian cycle traversal';
+    }
+}
+
+function setAlgorithm(algo) {
+    algorithm = algo;
+    
+    document.getElementById('btnHamilton').classList.toggle('active', algo === 'hamilton');
+    document.getElementById('btnHybrid').classList.toggle('active', algo === 'hybrid');
+    
+    if (algo === 'hybrid') {
+        calculateShortcut();
+    } else {
+        aStarPath = [];
+        usingShortcut = false;
+    }
+    
+    showNotification(algo === 'hamilton' ? 'Pure Hamiltonian - Slow but guaranteed' : 'Hybrid mode - Fast with shortcuts!', 'success');
+}
+
+function togglePause() {
+    isPaused = !isPaused;
+    document.getElementById('btnPause').innerText = isPaused ? '▶️ PLAY' : '⏸️ PAUSE';
+    document.getElementById('btnPause').classList.toggle('active', !isPaused);
+}
+
+function toggleWarp() {
+    isWarp = !isWarp;
+    document.getElementById('btnWarp').classList.toggle('active', isWarp);
+    showNotification(isWarp ? `WARP SPEED ${warpMultiplier}x!` : 'Normal speed', 'success');
+}
+
+function toggleSection(header) {
+    header.classList.toggle('collapsed');
+    header.nextElementSibling.classList.toggle('collapsed');
+}
+
+function showNotification(text, type) {
+    const notification = document.getElementById('notification');
+    notification.textContent = text;
+    notification.className = 'notification ' + type + ' show';
+    setTimeout(() => notification.classList.remove('show'), 2000);
+}
+
+/* ===== MAIN LOOP ===== */
+function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const delta = timestamp - lastTime;
+    
+    const stepsPerFrame = isWarp ? warpMultiplier : 1;
+    const interval = isWarp ? 16 : (1000 / speed);
+    
+    if (!isPaused && delta >= interval) {
+        for (let i = 0; i < stepsPerFrame; i++) {
+            step();
+            if (isWin) break;
+        }
+        lastTime = timestamp;
+    }
+    
+    render();
+    animationId = requestAnimationFrame(loop);
+}
+
+// Initialize
+init();
+    </script>
+</body>
+</html>

@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SUPER DRILL TURBO</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #0d0015;
+            font-family: 'Arial Black', sans-serif;
+            touch-action: none;
+            cursor: none;
+        }
+        canvas { display: block; }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #score-board {
+            color: white;
+            font-size: 30px;
+            text-shadow: 4px 4px 0 #000;
+        }
+        #depth-board {
+            color: #00f2ff;
+            font-size: 20px;
+            margin-top: 5px;
+            text-shadow: 2px 2px 0 #000;
+        }
+        /* The Fever Bar Container */
+        #fever-container {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 200px;
+            height: 30px;
+            background: rgba(0,0,0,0.5);
+            border: 3px solid white;
+            border-radius: 15px;
+            overflow: hidden;
+            transform: skewX(-20deg);
+        }
+        /* The Filling Bar */
+        #fever-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #ffaa00, #ff0000);
+            box-shadow: 0 0 20px #ff0000;
+            transition: width 0.1s;
+        }
+        #fever-text {
+            position: absolute;
+            top: 60px;
+            right: 30px;
+            color: yellow;
+            font-size: 20px;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.2s;
+            text-shadow: 0 0 10px red;
+        }
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+
+<div id="ui">
+    <div id="score-board">SCORE: <span id="score">0</span></div>
+    <div id="depth-board">DEPTH: <span id="depth">0</span>m</div>
+</div>
+
+<div id="fever-container">
+    <div id="fever-fill"></div>
+</div>
+<div id="fever-text">SUPER DRILL ACTIVE! 🔥</div>
+
+<canvas id="game"></canvas>
+
+<script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const depthEl = document.getElementById('depth');
+    const feverFill = document.getElementById('fever-fill');
+    const feverText = document.getElementById('fever-text');
+
+    let width, height;
+    let frame = 0;
+    
+    // Game State
+    let score = 0;
+    let depth = 0;
+    let gameSpeed = 5;
+    let cameraY = 0;
+    
+    // Fever System
+    let fever = 0;
+    const MAX_FEVER = 100;
+    let isSuperDrill = false;
+    let superDrillTimer = 0;
+
+    // Objects
+    let blocks = [];
+    let particles = [];
+    let debris = [];
+
+    // Player
+    const player = {
+        x: 0,
+        y: 100, // Fixed on screen vertically
+        w: 40,
+        h: 50,
+        vx: 0,
+        color: '#00f2ff'
+    };
+
+    // Input
+    let mouseX = 0;
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        player.x = width / 2;
+        mouseX = width / 2;
+        // Init blocks
+        initGrid();
+    }
+    window.addEventListener('resize', resize);
+    window.addEventListener('mousemove', e => mouseX = e.clientX);
+    window.addEventListener('touchmove', e => {
+        e.preventDefault();
+        mouseX = e.touches[0].clientX;
+    }, {passive: false});
+
+    // --- Grid Management ---
+    const BLOCK_SIZE = 60;
+    const COLS = 10; // How many blocks wide (virtual width)
+    
+    function initGrid() {
+        blocks = [];
+        // Fill screen with blocks initially
+        for(let y = 0; y < height/BLOCK_SIZE + 2; y++) {
+            addRow(y * BLOCK_SIZE);
+        }
+    }
+
+    function addRow(yPos) {
+        let cols = Math.ceil(width / BLOCK_SIZE);
+        for(let x = 0; x < cols; x++) {
+            // Decide block type
+            let rand = Math.random();
+            let type = 'dirt';
+            let health = 1;
+            let color = `hsl(${260 + Math.random()*40}, 60%, ${20 + Math.random()*10}%)`; // Purple dirt
+
+            if(rand > 0.8) { // 20% Rock
+                type = 'rock';
+                health = 999; // Indestructible (normally)
+                color = '#444'; 
+            }
+            if(rand > 0.92) { // 8% Gem
+                type = 'gem';
+                health = 1;
+                color = `hsl(${Math.random()*360}, 100%, 60%)`;
+            }
+            if(rand > 0.98) { // Rare Gold
+                type = 'gold';
+                health = 1;
+                color = '#ffd700';
+            }
+
+            blocks.push({
+                x: x * BLOCK_SIZE,
+                y: yPos,
+                w: BLOCK_SIZE,
+                h: BLOCK_SIZE,
+                type: type,
+                health: health,
+                color: color,
+                maxColor: color
+            });
+        }
+    }
+
+    function createExplosion(x, y, color, count) {
+        for(let i=0; i<count; i++) {
+            debris.push({
+                x: x, y: y,
+                vx: (Math.random()-0.5) * 15,
+                vy: (Math.random()-0.5) * 15 - 5, // Upward bias
+                life: 1.0,
+                color: color,
+                size: Math.random() * 8 + 2
+            });
+        }
+    }
+
+    function triggerSuperDrill() {
+        isSuperDrill = true;
+        superDrillTimer = 300; // 5 seconds (60fps)
+        feverText.style.opacity = 1;
+        // Explosion of visual effects
+        createExplosion(player.x, player.y, 'white', 50);
+    }
+
+    function update() {
+        // Clear Screen with trailing effect
+        ctx.fillStyle = 'rgba(13, 0, 21, 0.8)';
+        ctx.fillRect(0, 0, width, height);
+
+        // Shake Camera
+        let shakeX = 0, shakeY = 0;
+        if(isSuperDrill) {
+            shakeX = (Math.random()-0.5) * 10;
+            shakeY = (Math.random()-0.5) * 10;
+        } else {
+            shakeX = (Math.random()-0.5) * 2; // Constant rumble
+        }
+        ctx.save();
+        ctx.translate(shakeX, shakeY);
+
+        // --- Logic ---
+        
+        // Move Player X (Laggy follow for weight)
+        player.x += (mouseX - player.x) * 0.1;
+        
+        // Move World Up (Simulates Drilling Down)
+        let currentSpeed = isSuperDrill ? gameSpeed * 2.5 : gameSpeed;
+        cameraY += currentSpeed;
+        depth += currentSpeed / 10;
+        depthEl.innerText = Math.floor(depth);
+
+        // Manage Super Drill Timer
+        if(isSuperDrill) {
+            superDrillTimer--;
+            fever = (superDrillTimer / 300) * 100; // Deplete bar
+            if(superDrillTimer <= 0) {
+                isSuperDrill = false;
+                fever = 0;
+                feverText.style.opacity = 0;
+            }
+        }
+        feverFill.style.width = fever + "%";
+
+        // Manage Blocks
+        for(let i = blocks.length - 1; i >= 0; i--) {
+            let b = blocks[i];
+            b.y -= currentSpeed; // Move block up
+
+            // Render Block
+            // Add slight bevel/border
+            ctx.fillStyle = b.color;
+            ctx.fillRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4);
+            
+            // Rock detail
+            if(b.type === 'rock') {
+                ctx.fillStyle = '#666';
+                ctx.fillRect(b.x+10, b.y+10, b.w-20, b.h-20);
+            }
+            // Gem detail
+            if(b.type === 'gem') {
+                ctx.fillStyle = 'white';
+                ctx.font = '30px Arial';
+                ctx.fillText('💎', b.x + 10, b.y + 40);
+            }
+
+            // Collision Detection
+            // Simple AABB (Axis-Aligned Bounding Box)
+            if( player.x + 20 > b.x && 
+                player.x - 20 < b.x + b.w && 
+                player.y + 50 > b.y && 
+                player.y < b.y + b.h ) {
+                
+                // HIT BLOCK
+                if(b.type === 'rock' && !isSuperDrill) {
+                    // Bounce / Resistance
+                    createExplosion(player.x, player.y + 50, 'grey', 2);
+                    // No destruction, player pushed slightly? 
+                    // To make it simple for 6yo: Rocks just don't break, they produce sparks
+                } else {
+                    // Destroy!
+                    createExplosion(b.x + b.w/2, b.y + b.h/2, b.color, 5);
+                    score += (b.type === 'gem' ? 50 : 10);
+                    scoreEl.innerText = score;
+                    blocks.splice(i, 1);
+                    
+                    // Add Fever
+                    if(!isSuperDrill) {
+                        fever += (b.type === 'gem' ? 10 : 2);
+                        if(fever >= MAX_FEVER) triggerSuperDrill();
+                    }
+                    continue;
+                }
+            }
+
+            // Remove if off top of screen
+            if(b.y < -100) blocks.splice(i, 1);
+        }
+
+        // Add new rows
+        let lastBlock = blocks[blocks.length-1];
+        // If the bottom-most block has moved up past the bottom of screen + buffer
+        // Note: checking blocks array isn't perfect if last one was destroyed.
+        // Better: Spawn based on distance traveled.
+        if(frame % Math.floor(60 / (currentSpeed/5)) === 0) {
+             // Just simpler: check if we need to fill the bottom
+             // This simple logic adds rows periodically
+             addRow(height + 50);
+        }
+
+        // --- Draw Particles ---
+        // Trail behind drill
+        particles.push({
+            x: player.x + (Math.random()-0.5)*20,
+            y: player.y - 20,
+            vx: 0,
+            vy: -currentSpeed - Math.random()*5,
+            life: 1,
+            color: isSuperDrill ? 'orange' : 'cyan',
+            size: Math.random() * 5
+        });
+
+        for(let i=debris.length-1; i>=0; i--) {
+            let p = debris[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.5; // Gravity
+            p.life -= 0.02;
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+            ctx.fill();
+            if(p.life <= 0) debris.splice(i, 1);
+        }
+        
+        for(let i=particles.length-1; i>=0; i--) {
+            let p = particles[i];
+            p.y += p.vy;
+            p.life -= 0.05;
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, p.size, p.size*3);
+            if(p.life <= 0) particles.splice(i, 1);
+        }
+        ctx.globalAlpha = 1;
+
+        // --- Draw Drill ---
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        
+        // Wobble
+        let wobble = Math.sin(frame * 0.5) * 3;
+        ctx.rotate(wobble * Math.PI / 180);
+
+        // Body
+        ctx.fillStyle = isSuperDrill ? '#ff0000' : '#00f2ff';
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = ctx.fillStyle;
+        
+        // Draw Triangle Drill
+        ctx.beginPath();
+        ctx.moveTo(-20, -20);
+        ctx.lineTo(20, -20);
+        ctx.lineTo(0, 50);
+        ctx.fill();
+
+        // Spinning Detail
+        ctx.fillStyle = 'white';
+        ctx.shadowBlur = 0;
+        let spinY = (frame * 10) % 40;
+        ctx.beginPath();
+        ctx.moveTo(-10 + wobble, -10 + spinY);
+        ctx.lineTo(10 - wobble, -10 + spinY);
+        ctx.lineTo(0, 10 + spinY);
+        ctx.fill();
+
+        ctx.restore();
+        ctx.restore(); // End Shake
+
+        frame++;
+        requestAnimationFrame(update);
+    }
+
+    resize();
+    update();
+
+</script>
+</body>
+</html>

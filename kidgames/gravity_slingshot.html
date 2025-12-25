@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gravity Slingshot AI - Deep Q-Learning</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --panel: #12141c;
+            --accent: #00ffaa;
+            --accent-dim: rgba(0, 255, 170, 0.1);
+            --danger: #ff4466;
+            --success: #00ffaa;
+            --warn: #ffaa00;
+            --purple: #aa66ff;
+            --cyan: #00ddff;
+            --orange: #ff6622;
+            --text: #e8ecf0;
+            --text-dim: #7a8899;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 320px;
+            background: var(--panel);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 4px 0 30px rgba(0,0,0,0.5);
+            overflow-y: auto;
+            z-index: 10;
+            border-right: 1px solid #1a1e28;
+        }
+
+        .main-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            background: radial-gradient(ellipse at center, #0f1018 0%, #060608 100%);
+        }
+
+        h1 { 
+            margin: 0; 
+            font-size: 1.4rem; 
+            letter-spacing: 2px; 
+            background: linear-gradient(135deg, var(--cyan), var(--purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        h3 { 
+            margin: 0 0 8px 0; 
+            font-size: 0.7rem; 
+            text-transform: uppercase; 
+            color: var(--text-dim); 
+            border-bottom: 1px solid #222; 
+            padding-bottom: 5px; 
+            letter-spacing: 1.5px; 
+        }
+
+        .control-group { margin-bottom: 5px; }
+        .control-row { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            font-size: 0.8rem; 
+            margin-bottom: 4px; 
+        }
+        .control-row span:last-child {
+            font-family: 'Courier New', monospace;
+            color: var(--accent);
+        }
+        
+        input[type=range] { 
+            width: 100%; 
+            cursor: pointer; 
+            accent-color: var(--accent);
+            height: 4px;
+        }
+        
+        button {
+            background: #1a1e28;
+            border: 1px solid #2a3040;
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.75rem;
+        }
+        button:hover { background: #252a38; border-color: #3a4558; }
+        button.primary { 
+            background: linear-gradient(135deg, var(--accent), #00cc88); 
+            color: #000; 
+            border: none; 
+        }
+        button.primary:hover { filter: brightness(1.1); }
+        button.danger { color: var(--danger); border-color: #442233; }
+        button.danger:hover { background: var(--danger); color: #fff; }
+        button.active { 
+            background: var(--accent); 
+            color: #000; 
+            border: none; 
+        }
+
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-full { width: 100%; }
+
+        /* Toggle Box */
+        .toggle-box {
+            background: #0d0f14;
+            border: 1px solid #1a1e28;
+            padding: 10px 12px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        .toggle-box.cyan { border-left: 3px solid var(--cyan); }
+        .toggle-box.purple { border-left: 3px solid var(--purple); }
+        .toggle-box.green { border-left: 3px solid var(--success); }
+        .toggle-box.orange { border-left: 3px solid var(--orange); }
+        
+        .toggle-label { display: flex; flex-direction: column; }
+        .toggle-label span:first-child { font-weight: 600; font-size: 0.75rem; }
+        .toggle-label span:last-child { font-size: 0.6rem; color: var(--text-dim); margin-top: 2px; }
+
+        /* Toggle Switch */
+        .toggle-switch {
+            position: relative; 
+            display: inline-block; 
+            width: 36px; 
+            height: 18px; 
+            flex-shrink: 0;
+        }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #2a3040; transition: .3s; border-radius: 18px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 12px; width: 12px; left: 3px; bottom: 3px;
+            background-color: #fff; transition: .3s; border-radius: 50%;
+        }
+        input:checked + .slider { background: var(--accent); }
+        input:checked + .slider:before { transform: translateX(18px); }
+
+        /* Canvas */
+        .canvas-container {
+            position: relative;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 60px rgba(0, 200, 255, 0.1);
+        }
+        #gameCanvas {
+            background: #000;
+            display: block;
+        }
+
+        /* HUD */
+        .hud-overlay {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 10, 15, 0.9);
+            padding: 10px 25px;
+            border-radius: 25px;
+            border: 1px solid #1a1e28;
+            display: flex;
+            gap: 25px;
+            backdrop-filter: blur(10px);
+            z-index: 20;
+        }
+        .hud-item { 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+        }
+        .hud-label { 
+            font-size: 0.6rem; 
+            color: var(--text-dim); 
+            text-transform: uppercase; 
+            letter-spacing: 1px;
+        }
+        .hud-val { 
+            font-family: 'Courier New', monospace; 
+            font-weight: bold; 
+            font-size: 1rem; 
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+        .stat-box {
+            background: #080a0e;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #151820;
+        }
+        .stat-box .value {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--accent);
+            font-family: 'Courier New', monospace;
+        }
+        .stat-box .label {
+            font-size: 0.55rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            margin-top: 2px;
+            letter-spacing: 0.5px;
+        }
+        .stat-box.purple .value { color: var(--purple); }
+        .stat-box.cyan .value { color: var(--cyan); }
+        .stat-box.success .value { color: var(--success); }
+        .stat-box.danger .value { color: var(--danger); }
+        .stat-box.warn .value { color: var(--warn); }
+
+        /* Chart */
+        .chart-container {
+            background: #080a0e;
+            border: 1px solid #151820;
+            border-radius: 8px;
+            padding: 10px;
+            height: 70px;
+            margin-top: 8px;
+        }
+
+        /* Section Headers */
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            padding: 3px 0;
+            user-select: none;
+        }
+        .section-header:hover h3 { color: var(--text); }
+        .collapse-icon { 
+            transition: transform 0.3s; 
+            font-size: 0.7rem;
+            color: var(--text-dim);
+        }
+        .section-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+        .section-content {
+            max-height: 400px;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .section-content.collapsed { max-height: 0; }
+
+        /* Legend */
+        .legend {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-bottom: 10px;
+            font-size: 0.75rem;
+            color: var(--text-dim);
+        }
+        .legend-item { 
+            display: flex; 
+            align-items: center; 
+            gap: 6px; 
+        }
+        .dot { 
+            width: 10px; 
+            height: 10px; 
+            border-radius: 50%; 
+        }
+
+        /* Notification */
+        .notification {
+            position: absolute;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.3s;
+            z-index: 100;
+            bottom: 25px;
+            left: 50%;
+            transform: translateX(-50%) translateY(10px);
+        }
+        .notification.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        .notification.success { background: var(--success); color: #000; }
+        .notification.danger { background: var(--danger); color: #fff; }
+        .notification.info { background: var(--cyan); color: #000; }
+
+        /* Info Panel */
+        .info-panel {
+            background: #080a0e;
+            border: 1px solid #151820;
+            border-radius: 8px;
+            padding: 10px;
+            font-size: 0.65rem;
+            color: var(--text-dim);
+            line-height: 1.5;
+        }
+        .info-panel strong { color: var(--text); }
+
+        /* Action Display */
+        .action-display {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 4px;
+            margin-top: 8px;
+        }
+        .action-item {
+            background: #0a0c10;
+            border: 1px solid #1a1e28;
+            border-radius: 4px;
+            padding: 6px 4px;
+            text-align: center;
+            font-size: 0.65rem;
+            transition: all 0.2s;
+        }
+        .action-item.active {
+            background: var(--accent);
+            color: #000;
+            border-color: var(--accent);
+        }
+        .action-item .icon { font-size: 0.9rem; }
+        .action-item .label { 
+            font-size: 0.5rem; 
+            margin-top: 2px;
+            text-transform: uppercase;
+        }
+
+        .home-btn { position: fixed; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.6); color: white; border: 2px solid white; border-radius: 50%; width: 45px; height: 45px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: all 0.3s; }
+        .home-btn:hover { background: white; color: black; transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+<a href="../index.html" class="home-btn" title="Home">🏠</a>
+    <div class="sidebar">
+        <div>
+            <h1>🚀 GRAVITY SLINGSHOT</h1>
+            <div style="font-size: 0.75rem; color: var(--text-dim); margin-top: 4px;">Deep Q-Learning Orbital Mechanics</div>
+        </div>
+
+        <div class="control-group">
+            <h3>Simulation</h3>
+            <div class="btn-grid">
+                <button id="btnPlay" class="primary" onclick="togglePlay()">⏸ Pause</button>
+                <button onclick="stepSim()">⏯ Step</button>
+            </div>
+            <button class="btn-full" style="margin-top:8px;" onclick="resetEpisode()">↻ Reset Episode</button>
+            
+            <div style="margin-top: 10px; background: #0a0c10; padding: 10px; border-radius: 8px; border: 1px solid #151820;">
+                <div class="control-row">
+                    <span>Speed</span>
+                    <span id="speedVal">1x</span>
+                </div>
+                <input type="range" id="speedSlider" min="1" max="10" value="1">
+                
+                <div class="toggle-box green" style="margin-top:10px; margin-bottom:0;">
+                    <div class="toggle-label">
+                        <span>⚡ TURBO MODE</span>
+                        <span>Skip rendering for fast training</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="turboToggle">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🧠 Learning Parameters</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content">
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Exploration (ε)</span>
+                    <span id="epsilonVal">25%</span>
+                </div>
+                <input type="range" id="epsilonSlider" min="0" max="100" value="25">
+                
+                <div class="control-row" style="margin-top:6px;">
+                    <span>Learning Rate (α)</span>
+                    <span id="alphaVal">0.20</span>
+                </div>
+                <input type="range" id="alphaSlider" min="1" max="50" value="20">
+                
+                <div class="control-row" style="margin-top:6px;">
+                    <span>Discount (γ)</span>
+                    <span id="gammaVal">0.99</span>
+                </div>
+                <input type="range" id="gammaSlider" min="80" max="99" value="99">
+
+                <div class="toggle-box purple" style="margin-top:10px;">
+                    <div class="toggle-label">
+                        <span>📉 ε-DECAY</span>
+                        <span>Reduce exploration over time</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="decayToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🎨 Visualization</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content">
+                <div class="toggle-box cyan" style="margin-top:8px;">
+                    <div class="toggle-label">
+                        <span>🌊 Gravity Field</span>
+                        <span>Show gravitational influence</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="gravityFieldToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-box orange">
+                    <div class="toggle-label">
+                        <span>✨ Trail Effect</span>
+                        <span>Show spacecraft trajectory</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="trailToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-box purple">
+                    <div class="toggle-label">
+                        <span>🎯 Velocity Vector</span>
+                        <span>Show current velocity</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="velocityToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="toggle-box green">
+                    <div class="toggle-label">
+                        <span>💥 Particles</span>
+                        <span>Thrust and explosion effects</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="particleToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="section-header" onclick="toggleSection(this)">
+                <h3 style="margin-bottom:0; border:none; padding:0;">🌍 Environment</h3>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="section-content">
+                <div class="control-row" style="margin-top:8px;">
+                    <span>Planet Count</span>
+                    <span id="planetCountVal">3</span>
+                </div>
+                <input type="range" id="planetCountSlider" min="0" max="5" value="3">
+
+                <div class="control-row" style="margin-top:6px;">
+                    <span>Gravity Strength</span>
+                    <span id="gravityVal">1.0x</span>
+                </div>
+                <input type="range" id="gravitySlider" min="0" max="20" value="10">
+
+                <button class="btn-full" style="margin-top:10px; background: #2a1a3a; border-color: #4a2a6a;" onclick="randomizeLevel()">
+                    🎲 Randomize Level
+                </button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>Current Action</h3>
+            <div class="action-display">
+                <div class="action-item" id="act_0">
+                    <div class="icon">⬆️</div>
+                    <div class="label">Up</div>
+                </div>
+                <div class="action-item" id="act_1">
+                    <div class="icon">➡️</div>
+                    <div class="label">Right</div>
+                </div>
+                <div class="action-item" id="act_2">
+                    <div class="icon">⬇️</div>
+                    <div class="label">Down</div>
+                </div>
+                <div class="action-item" id="act_3">
+                    <div class="icon">⬅️</div>
+                    <div class="label">Left</div>
+                </div>
+                <div class="action-item" id="act_4">
+                    <div class="icon">⏹️</div>
+                    <div class="label">None</div>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:auto;">
+            <h3>Session Statistics</h3>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="value" id="statEpisode">0</div>
+                    <div class="label">Episodes</div>
+                </div>
+                <div class="stat-box success">
+                    <div class="value" id="statSuccesses">0</div>
+                    <div class="label">Successes</div>
+                </div>
+                <div class="stat-box danger">
+                    <div class="value" id="statCrashes">0</div>
+                    <div class="label">Crashes</div>
+                </div>
+                <div class="stat-box warn">
+                    <div class="value" id="statRate">0%</div>
+                    <div class="label">Success Rate</div>
+                </div>
+            </div>
+            
+            <div class="chart-container">
+                <canvas id="rewardChart" width="260" height="50"></canvas>
+            </div>
+            <div style="font-size:0.55rem; color:#444; text-align:center; margin-top:4px;">Episode Rewards (last 50)</div>
+
+            <button class="btn-full danger" style="margin-top:10px;" onclick="resetBrain()">☢️ RESET BRAIN</button>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <div class="hud-overlay">
+            <div class="hud-item">
+                <div class="hud-label">Reward</div>
+                <div class="hud-val" id="hudReward" style="color: var(--success)">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Steps</div>
+                <div class="hud-val" id="hudSteps">0</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Fuel</div>
+                <div class="hud-val" id="hudFuel" style="color: var(--warn)">100%</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Distance</div>
+                <div class="hud-val" id="hudDist" style="color: var(--cyan)">0</div>
+            </div>
+        </div>
+
+        <div class="legend">
+            <div class="legend-item"><div class="dot" style="background: #fff;"></div> Spacecraft</div>
+            <div class="legend-item"><div class="dot" style="background: var(--success);"></div> Goal</div>
+            <div class="legend-item"><div class="dot" style="background: var(--orange);"></div> Planet</div>
+            <div class="legend-item"><div class="dot" style="background: var(--danger);"></div> Danger Zone</div>
+        </div>
+
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="800" height="600"></canvas>
+        </div>
+        
+        <div style="font-size: 0.65rem; color: #444; margin-top: 8px;">
+            Space = Pause | R = Reset | T = Turbo | Arrow Keys = Manual Control
+        </div>
+
+        <div class="notification" id="notification"></div>
+    </div>
+
+    <script>
+        // ============================================
+        // CONFIGURATION
+        // ============================================
+        const CONFIG = {
+            width: 800,
+            height: 600,
+            shipRadius: 8,
+            goalRadius: 25,
+            thrustPower: 0.18,
+            maxSpeed: 7,
+            fuelMax: 100,
+            fuelCost: 0.25,
+            maxSteps: 400
+        };
+
+        // ============================================
+        // GAME STATE
+        // ============================================
+        let state = {
+            ship: { x: 0, y: 0, vx: 0, vy: 0 },
+            goal: { x: 0, y: 0 },
+            planets: [],
+            fuel: CONFIG.fuelMax,
+            steps: 0,
+            reward: 0,
+            episode: 0,
+            successes: 0,
+            crashes: 0,
+            history: [],
+            trail: [],
+            running: true,
+            turbo: false,
+            speed: 1,
+            particles: [],
+            lastAction: 4,
+            manualControl: false
+        };
+
+        let params = {
+            epsilon: 0.25,
+            alpha: 0.2,
+            gamma: 0.99,
+            decay: true,
+            gravityMult: 1.0,
+            planetCount: 3
+        };
+        
+        // Track previous distance for reward shaping
+        let prevDistToGoal = 0;
+
+        // ============================================
+        // Q-TABLE
+        // ============================================
+        let qTable = {};
+
+        // Actions: 0=Up, 1=Right, 2=Down, 3=Left, 4=None
+        const ACTIONS = [
+            { ax: 0, ay: -1 },  // Up
+            { ax: 1, ay: 0 },   // Right
+            { ax: 0, ay: 1 },   // Down
+            { ax: -1, ay: 0 },  // Left
+            { ax: 0, ay: 0 }    // None
+        ];
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+        function init() {
+            initLevel();
+            resetEpisode();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function initLevel() {
+            // Place goal - randomize more
+            state.goal = {
+                x: CONFIG.width - 80 - Math.random() * 100,
+                y: 100 + Math.random() * (CONFIG.height - 200)
+            };
+
+            // Generate planets
+            state.planets = [];
+            for (let i = 0; i < params.planetCount; i++) {
+                let planet;
+                let attempts = 0;
+                do {
+                    planet = {
+                        x: 180 + Math.random() * (CONFIG.width - 350),
+                        y: 80 + Math.random() * (CONFIG.height - 160),
+                        radius: 30 + Math.random() * 35,
+                        mass: 600 + Math.random() * 1200,
+                        color: `hsl(${15 + Math.random() * 45}, 70%, 50%)`
+                    };
+                    attempts++;
+                } while (attempts < 50 && (
+                    distance(planet, state.goal) < 120 ||
+                    distance(planet, { x: 80, y: CONFIG.height / 2 }) < 120 ||
+                    state.planets.some(p => distance(p, planet) < 100)
+                ));
+                
+                if (attempts < 50) {
+                    state.planets.push(planet);
+                }
+            }
+        }
+
+        function randomizeLevel() {
+            initLevel();
+            resetBrain();
+            showNotification('New level generated!', 'info');
+        }
+
+        function resetEpisode() {
+            // Randomize starting position for better generalization
+            state.ship = {
+                x: 50 + Math.random() * 50,
+                y: 100 + Math.random() * (CONFIG.height - 200),
+                vx: 0.3 + Math.random() * 0.4,
+                vy: (Math.random() - 0.5) * 1.0
+            };
+            state.fuel = CONFIG.fuelMax;
+            state.steps = 0;
+            state.reward = 0;
+            state.trail = [];
+            state.particles = [];
+            state.lastAction = 4;
+            prevDistToGoal = distance(state.ship, state.goal);
+        }
+
+        function resetBrain() {
+            qTable = {};
+            state.episode = 0;
+            state.successes = 0;
+            state.crashes = 0;
+            state.history = [];
+            resetEpisode();
+            updateStats();
+            showNotification('Brain reset!', 'danger');
+        }
+
+        // ============================================
+        // STATE DISCRETIZATION - SIMPLIFIED FOR BETTER LEARNING
+        // ============================================
+        function discretize(value, min, max, buckets) {
+            const normalized = (value - min) / (max - min);
+            const clamped = Math.max(0, Math.min(0.999, normalized));
+            return Math.floor(clamped * buckets);
+        }
+
+        function getState() {
+            const dx = state.goal.x - state.ship.x;
+            const dy = state.goal.y - state.ship.y;
+            
+            // Simplified state: relative position and velocity
+            // Using fewer buckets = smaller state space = faster learning
+            const s = [
+                // Which quadrant is goal in (relative to ship)
+                dx > 50 ? 2 : dx < -50 ? 0 : 1,  // 0=left, 1=center, 2=right
+                dy > 50 ? 2 : dy < -50 ? 0 : 1,  // 0=up, 1=center, 2=down
+                // Current velocity direction
+                state.ship.vx > 1 ? 2 : state.ship.vx < -1 ? 0 : 1,
+                state.ship.vy > 1 ? 2 : state.ship.vy < -1 ? 0 : 1,
+                // Is there a planet nearby and where?
+                getNearestPlanetQuadrant()
+            ];
+            
+            return s.join(',');
+        }
+        
+        function getNearestPlanetQuadrant() {
+            let minDist = Infinity;
+            let quadrant = 4; // 4 = no planet nearby
+            
+            for (const p of state.planets) {
+                const d = distance(state.ship, p);
+                if (d < p.radius + 100 && d < minDist) {
+                    minDist = d;
+                    const dx = p.x - state.ship.x;
+                    const dy = p.y - state.ship.y;
+                    // 0=top-left, 1=top-right, 2=bottom-left, 3=bottom-right
+                    quadrant = (dy > 0 ? 2 : 0) + (dx > 0 ? 1 : 0);
+                }
+            }
+            return quadrant;
+        }
+
+        function getQ(stateKey) {
+            if (!qTable[stateKey]) {
+                qTable[stateKey] = new Array(5).fill(0);
+            }
+            return qTable[stateKey];
+        }
+
+        function getBestAction(stateKey) {
+            const q = getQ(stateKey);
+            const maxQ = Math.max(...q);
+            const bestActions = q.map((v, i) => v === maxQ ? i : -1).filter(i => i >= 0);
+            return bestActions[Math.floor(Math.random() * bestActions.length)];
+        }
+
+        // ============================================
+        // PHYSICS
+        // ============================================
+        function distance(a, b) {
+            return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
+        }
+
+        function applyGravity() {
+            state.planets.forEach(planet => {
+                const dx = planet.x - state.ship.x;
+                const dy = planet.y - state.ship.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                
+                if (dist > planet.radius) {
+                    const force = (planet.mass * params.gravityMult) / (dist * dist);
+                    state.ship.vx += (dx / dist) * force * 0.01;
+                    state.ship.vy += (dy / dist) * force * 0.01;
+                }
+            });
+        }
+
+        function applyThrust(action) {
+            if (action < 4 && state.fuel > 0) {
+                const thrust = ACTIONS[action];
+                state.ship.vx += thrust.ax * CONFIG.thrustPower;
+                state.ship.vy += thrust.ay * CONFIG.thrustPower;
+                state.fuel -= CONFIG.fuelCost;
+                
+                // Thrust particles - improved
+                const thrustAngle = Math.atan2(-thrust.ay, -thrust.ax);
+                createThrustParticle(
+                    state.ship.x - thrust.ax * 12,
+                    state.ship.y - thrust.ay * 12,
+                    thrustAngle
+                );
+            }
+        }
+
+        function updatePhysics() {
+            // Apply gravity
+            applyGravity();
+            
+            // Clamp velocity
+            const speed = Math.sqrt(state.ship.vx ** 2 + state.ship.vy ** 2);
+            if (speed > CONFIG.maxSpeed) {
+                state.ship.vx = (state.ship.vx / speed) * CONFIG.maxSpeed;
+                state.ship.vy = (state.ship.vy / speed) * CONFIG.maxSpeed;
+            }
+            
+            // Update position
+            state.ship.x += state.ship.vx;
+            state.ship.y += state.ship.vy;
+            
+            // Trail
+            if (document.getElementById('trailToggle').checked) {
+                state.trail.push({ x: state.ship.x, y: state.ship.y, age: 1 });
+                if (state.trail.length > 100) state.trail.shift();
+            }
+        }
+
+        function createParticles(x, y, vx, vy, color, count) {
+            if (!document.getElementById('particleToggle').checked) return;
+            if (state.turbo) return;
+            
+            for (let i = 0; i < count; i++) {
+                state.particles.push({
+                    x, y,
+                    vx: vx * 3 + (Math.random() - 0.5) * 4,
+                    vy: vy * 3 + (Math.random() - 0.5) * 4,
+                    life: 1,
+                    color,
+                    size: 2 + Math.random() * 4,
+                    type: 'normal'
+                });
+            }
+        }
+        
+        function createExplosion(x, y, color1, color2, count) {
+            if (!document.getElementById('particleToggle').checked) return;
+            if (state.turbo) return;
+            
+            for (let i = 0; i < count; i++) {
+                const angle = (i / count) * Math.PI * 2;
+                const speed = 2 + Math.random() * 5;
+                const color = Math.random() > 0.5 ? color1 : color2;
+                
+                state.particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 1,
+                    color,
+                    size: 3 + Math.random() * 6,
+                    type: 'explosion',
+                    gravity: 0.02
+                });
+            }
+            
+            // Add sparks
+            for (let i = 0; i < count / 2; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 4 + Math.random() * 8;
+                
+                state.particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 0.8,
+                    color: '#ffffff',
+                    size: 1 + Math.random() * 2,
+                    type: 'spark',
+                    decay: 0.05
+                });
+            }
+        }
+        
+        function createThrustParticle(x, y, angle) {
+            if (!document.getElementById('particleToggle').checked) return;
+            if (state.turbo) return;
+            
+            const spread = 0.5;
+            for (let i = 0; i < 3; i++) {
+                const a = angle + (Math.random() - 0.5) * spread;
+                const speed = 3 + Math.random() * 3;
+                
+                state.particles.push({
+                    x, y,
+                    vx: Math.cos(a) * speed,
+                    vy: Math.sin(a) * speed,
+                    life: 0.6 + Math.random() * 0.4,
+                    color: Math.random() > 0.3 ? '#ffaa00' : '#ff6600',
+                    size: 2 + Math.random() * 3,
+                    type: 'thrust'
+                });
+            }
+        }
+
+        // ============================================
+        // GAME STEP
+        // ============================================
+        function step() {
+            if (!state.running && !state.turbo) return;
+
+            const currentState = getState();
+            let action;
+
+            // Choose action - epsilon greedy with smart bias
+            if (state.manualControl) {
+                action = state.lastAction;
+            } else if (Math.random() < params.epsilon) {
+                // Biased exploration - prefer moving towards goal
+                const dx = state.goal.x - state.ship.x;
+                const dy = state.goal.y - state.ship.y;
+                const rand = Math.random();
+                if (rand < 0.4) {
+                    // Move towards goal
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                        action = dx > 0 ? 1 : 3; // right or left
+                    } else {
+                        action = dy > 0 ? 2 : 0; // down or up
+                    }
+                } else {
+                    action = Math.floor(Math.random() * 5);
+                }
+            } else {
+                action = getBestAction(currentState);
+            }
+
+            state.lastAction = action;
+            if (!state.turbo) updateActionDisplay(action);
+
+            // Apply action
+            applyThrust(action);
+            updatePhysics();
+
+            // Calculate reward with PROPER SHAPING
+            let reward = 0;
+            let done = false;
+
+            const distToGoal = distance(state.ship, state.goal);
+            
+            // CRITICAL: Reward for getting CLOSER (difference-based)
+            const distImprovement = prevDistToGoal - distToGoal;
+            reward += distImprovement * 0.5; // Big reward for closing distance
+            prevDistToGoal = distToGoal;
+            
+            // Small time penalty to encourage efficiency
+            reward -= 0.05;
+            
+            // Bonus for moving right (towards goal generally)
+            if (state.ship.vx > 0.5) reward += 0.02;
+
+            // Check goal - BIG REWARD
+            if (distToGoal < CONFIG.goalRadius + CONFIG.shipRadius) {
+                reward = 200 + state.fuel * 0.3; // Bonus for fuel remaining
+                done = true;
+                state.successes++;
+                createExplosion(state.ship.x, state.ship.y, '#00ffaa', '#ffffff', 40);
+                showNotification('🎯 Goal reached!', 'success');
+            }
+
+            // Check planet collision
+            for (const planet of state.planets) {
+                if (distance(state.ship, planet) < planet.radius + CONFIG.shipRadius) {
+                    reward = -100;
+                    done = true;
+                    state.crashes++;
+                    createExplosion(state.ship.x, state.ship.y, '#ff4466', '#ff8800', 50);
+                    break;
+                }
+            }
+
+            // Check bounds
+            if (state.ship.x < -20 || state.ship.x > CONFIG.width + 20 ||
+                state.ship.y < -20 || state.ship.y > CONFIG.height + 20) {
+                reward = -50;
+                done = true;
+                state.crashes++;
+            }
+
+            // Check timeout
+            state.steps++;
+            if (state.steps >= CONFIG.maxSteps) {
+                // Partial reward based on how close we got
+                reward = -20 + (1 - distToGoal / 800) * 15;
+                done = true;
+                state.crashes++;
+            }
+            
+            // Out of fuel penalty
+            if (state.fuel <= 0 && !done) {
+                reward -= 0.3;
+            }
+
+            state.reward += reward;
+
+            // Q-Learning update
+            if (!state.manualControl) {
+                const nextState = getState();
+                const currentQ = getQ(currentState)[action];
+                const maxNextQ = done ? 0 : Math.max(...getQ(nextState));
+                const newQ = currentQ + params.alpha * (reward + params.gamma * maxNextQ - currentQ);
+                qTable[currentState][action] = newQ;
+            }
+
+            // Episode end
+            if (done) {
+                state.episode++;
+                state.history.push(state.reward);
+                if (state.history.length > 100) state.history.shift();
+
+                // Epsilon decay - slower
+                if (params.decay && params.epsilon > 0.05) {
+                    params.epsilon *= 0.997;
+                    document.getElementById('epsilonSlider').value = params.epsilon * 100;
+                    document.getElementById('epsilonVal').textContent = Math.round(params.epsilon * 100) + '%';
+                }
+
+                updateStats();
+                updateChart();
+                resetEpisode();
+            }
+        }
+
+        // ============================================
+        // RENDERING
+        // ============================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function draw() {
+            ctx.fillStyle = '#050508';
+            ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+
+            // Stars background
+            drawStars();
+
+            // Gravity fields
+            if (document.getElementById('gravityFieldToggle').checked) {
+                drawGravityFields();
+            }
+
+            // Trail
+            if (document.getElementById('trailToggle').checked) {
+                drawTrail();
+            }
+
+            // Goal
+            drawGoal();
+
+            // Planets
+            drawPlanets();
+
+            // Ship
+            drawShip();
+
+            // Particles
+            drawParticles();
+
+            // Velocity vector
+            if (document.getElementById('velocityToggle').checked) {
+                drawVelocityVector();
+            }
+
+            // Update HUD
+            updateHUD();
+        }
+
+        function drawStars() {
+            ctx.fillStyle = '#ffffff';
+            // Use seeded random for consistent stars
+            for (let i = 0; i < 100; i++) {
+                const x = (i * 7919 + 1) % CONFIG.width;
+                const y = (i * 6271 + 3) % CONFIG.height;
+                const size = ((i * 3) % 3) * 0.5 + 0.5;
+                ctx.globalAlpha = 0.3 + ((i * 17) % 7) * 0.1;
+                ctx.beginPath();
+                ctx.arc(x, y, size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function drawGravityFields() {
+            state.planets.forEach(planet => {
+                const gradient = ctx.createRadialGradient(
+                    planet.x, planet.y, planet.radius,
+                    planet.x, planet.y, planet.radius + 150
+                );
+                gradient.addColorStop(0, 'rgba(255, 100, 50, 0.3)');
+                gradient.addColorStop(0.5, 'rgba(255, 100, 50, 0.1)');
+                gradient.addColorStop(1, 'rgba(255, 100, 50, 0)');
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(planet.x, planet.y, planet.radius + 150, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawTrail() {
+            if (state.trail.length < 2) return;
+            
+            // Gradient trail effect
+            for (let i = 1; i < state.trail.length; i++) {
+                const alpha = i / state.trail.length;
+                ctx.strokeStyle = `rgba(0, 200, 255, ${alpha * 0.6})`;
+                ctx.lineWidth = 1 + alpha * 2;
+                ctx.beginPath();
+                ctx.moveTo(state.trail[i-1].x, state.trail[i-1].y);
+                ctx.lineTo(state.trail[i].x, state.trail[i].y);
+                ctx.stroke();
+            }
+        }
+
+        function drawGoal() {
+            // Outer glow
+            const gradient = ctx.createRadialGradient(
+                state.goal.x, state.goal.y, 0,
+                state.goal.x, state.goal.y, CONFIG.goalRadius + 20
+            );
+            gradient.addColorStop(0, 'rgba(0, 255, 170, 0.5)');
+            gradient.addColorStop(0.6, 'rgba(0, 255, 170, 0.2)');
+            gradient.addColorStop(1, 'rgba(0, 255, 170, 0)');
+            
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(state.goal.x, state.goal.y, CONFIG.goalRadius + 20, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Goal circle
+            ctx.fillStyle = '#00ffaa';
+            ctx.beginPath();
+            ctx.arc(state.goal.x, state.goal.y, CONFIG.goalRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Inner highlight
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.beginPath();
+            ctx.arc(state.goal.x - 5, state.goal.y - 5, CONFIG.goalRadius * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Target symbol
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(state.goal.x - 10, state.goal.y);
+            ctx.lineTo(state.goal.x + 10, state.goal.y);
+            ctx.moveTo(state.goal.x, state.goal.y - 10);
+            ctx.lineTo(state.goal.x, state.goal.y + 10);
+            ctx.stroke();
+        }
+
+        function drawPlanets() {
+            state.planets.forEach(planet => {
+                // Danger zone
+                ctx.strokeStyle = 'rgba(255, 68, 102, 0.3)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.arc(planet.x, planet.y, planet.radius + CONFIG.shipRadius + 5, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Planet body
+                const gradient = ctx.createRadialGradient(
+                    planet.x - planet.radius * 0.3, planet.y - planet.radius * 0.3, 0,
+                    planet.x, planet.y, planet.radius
+                );
+                gradient.addColorStop(0, planet.color);
+                gradient.addColorStop(1, '#331100');
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(planet.x, planet.y, planet.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Atmosphere
+                ctx.strokeStyle = 'rgba(255, 150, 100, 0.5)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(planet.x, planet.y, planet.radius + 3, 0, Math.PI * 2);
+                ctx.stroke();
+            });
+        }
+
+        function drawShip() {
+            const { x, y, vx, vy } = state.ship;
+            const angle = Math.atan2(vy, vx);
+
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+
+            // Engine glow
+            if (state.lastAction < 4 && state.fuel > 0) {
+                ctx.fillStyle = 'rgba(255, 170, 0, 0.5)';
+                ctx.beginPath();
+                ctx.moveTo(-12, 0);
+                ctx.lineTo(-20, -6);
+                ctx.lineTo(-20, 6);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // Ship body
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(12, 0);
+            ctx.lineTo(-8, -6);
+            ctx.lineTo(-5, 0);
+            ctx.lineTo(-8, 6);
+            ctx.closePath();
+            ctx.fill();
+
+            // Cockpit
+            ctx.fillStyle = '#00ddff';
+            ctx.beginPath();
+            ctx.arc(4, 0, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+
+            // Outer glow
+            ctx.shadowColor = '#00ddff';
+            ctx.shadowBlur = 15;
+            ctx.beginPath();
+            ctx.arc(x, y, 2, 0, Math.PI * 2);
+            ctx.fillStyle = '#00ddff';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        function drawVelocityVector() {
+            const { x, y, vx, vy } = state.ship;
+            const scale = 5;
+            
+            ctx.strokeStyle = 'rgba(170, 100, 255, 0.8)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + vx * scale, y + vy * scale);
+            ctx.stroke();
+
+            // Arrow head
+            const angle = Math.atan2(vy, vx);
+            ctx.fillStyle = 'rgba(170, 100, 255, 0.8)';
+            ctx.beginPath();
+            ctx.moveTo(x + vx * scale, y + vy * scale);
+            ctx.lineTo(x + vx * scale - 8 * Math.cos(angle - 0.4), y + vy * scale - 8 * Math.sin(angle - 0.4));
+            ctx.lineTo(x + vx * scale - 8 * Math.cos(angle + 0.4), y + vy * scale - 8 * Math.sin(angle + 0.4));
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        function drawParticles() {
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                
+                ctx.globalAlpha = p.life;
+                
+                if (p.type === 'explosion') {
+                    // Glowing explosion particles
+                    const gradient = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * p.life);
+                    gradient.addColorStop(0, '#ffffff');
+                    gradient.addColorStop(0.3, p.color);
+                    gradient.addColorStop(1, 'transparent');
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size * p.life * 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (p.type === 'spark') {
+                    // Bright sparks with trails
+                    ctx.strokeStyle = p.color;
+                    ctx.lineWidth = p.size;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(p.x - p.vx * 2, p.y - p.vy * 2);
+                    ctx.stroke();
+                } else if (p.type === 'thrust') {
+                    // Engine thrust with glow
+                    ctx.shadowColor = p.color;
+                    ctx.shadowBlur = 8;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                } else {
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                // Update physics
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vx *= 0.96;
+                p.vy *= 0.96;
+                
+                // Apply gravity for explosions
+                if (p.gravity) {
+                    p.vy += p.gravity;
+                }
+                
+                // Decay
+                p.life -= p.decay || 0.025;
+                
+                if (p.life <= 0) state.particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        // ============================================
+        // UI UPDATES
+        // ============================================
+        function updateHUD() {
+            document.getElementById('hudReward').textContent = Math.floor(state.reward);
+            document.getElementById('hudSteps').textContent = state.steps;
+            document.getElementById('hudFuel').textContent = Math.floor(state.fuel) + '%';
+            
+            const dist = Math.floor(distance(state.ship, state.goal));
+            document.getElementById('hudDist').textContent = dist;
+
+            // Color coding
+            const fuelEl = document.getElementById('hudFuel');
+            fuelEl.style.color = state.fuel > 30 ? 'var(--warn)' : 'var(--danger)';
+            
+            const rewardEl = document.getElementById('hudReward');
+            rewardEl.style.color = state.reward >= 0 ? 'var(--success)' : 'var(--danger)';
+        }
+
+        function updateStats() {
+            document.getElementById('statEpisode').textContent = state.episode;
+            document.getElementById('statSuccesses').textContent = state.successes;
+            document.getElementById('statCrashes').textContent = state.crashes;
+            
+            const total = state.successes + state.crashes;
+            const rate = total === 0 ? 0 : Math.round((state.successes / total) * 100);
+            document.getElementById('statRate').textContent = rate + '%';
+        }
+
+        function updateActionDisplay(action) {
+            for (let i = 0; i < 5; i++) {
+                const el = document.getElementById(`act_${i}`);
+                if (el) {
+                    el.classList.toggle('active', i === action);
+                }
+            }
+        }
+
+        function updateChart() {
+            const chartCanvas = document.getElementById('rewardChart');
+            const chartCtx = chartCanvas.getContext('2d');
+            const w = chartCanvas.width;
+            const h = chartCanvas.height;
+
+            chartCtx.fillStyle = '#080a0e';
+            chartCtx.fillRect(0, 0, w, h);
+
+            // Grid
+            chartCtx.strokeStyle = '#151820';
+            chartCtx.lineWidth = 1;
+            for (let i = 0; i <= 4; i++) {
+                chartCtx.beginPath();
+                chartCtx.moveTo(0, i * h / 4);
+                chartCtx.lineTo(w, i * h / 4);
+                chartCtx.stroke();
+            }
+
+            if (state.history.length < 2) return;
+
+            const min = Math.min(...state.history, -50);
+            const max = Math.max(...state.history, 100);
+            const range = max - min || 1;
+
+            // Line
+            chartCtx.beginPath();
+            chartCtx.strokeStyle = '#00ddff';
+            chartCtx.lineWidth = 2;
+
+            state.history.forEach((val, i) => {
+                const x = (i / (state.history.length - 1)) * w;
+                const y = h - ((val - min) / range) * h;
+                if (i === 0) chartCtx.moveTo(x, y);
+                else chartCtx.lineTo(x, y);
+            });
+            chartCtx.stroke();
+
+            // Fill
+            chartCtx.lineTo(w, h);
+            chartCtx.lineTo(0, h);
+            chartCtx.closePath();
+            chartCtx.fillStyle = 'rgba(0, 220, 255, 0.1)';
+            chartCtx.fill();
+        }
+
+        function showNotification(message, type = 'info') {
+            const notif = document.getElementById('notification');
+            notif.textContent = message;
+            notif.className = `notification ${type}`;
+            setTimeout(() => notif.classList.add('show'), 10);
+            setTimeout(() => notif.classList.remove('show'), 2000);
+        }
+
+        // ============================================
+        // GAME LOOP
+        // ============================================
+        let lastTime = 0;
+        let frameCount = 0;
+
+        function gameLoop(timestamp) {
+            if (state.turbo && state.running) {
+                for (let i = 0; i < 50; i++) step();
+                frameCount++;
+                if (frameCount % 5 === 0) {
+                    draw();
+                    updateStats();
+                }
+            } else if (state.running) {
+                const interval = 1000 / (30 * state.speed);
+                if (timestamp - lastTime > interval) {
+                    step();
+                    draw();
+                    lastTime = timestamp;
+                }
+            } else {
+                draw();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ============================================
+        // EVENT HANDLERS
+        // ============================================
+        function toggleSection(header) {
+            header.classList.toggle('collapsed');
+            header.nextElementSibling.classList.toggle('collapsed');
+        }
+
+        function togglePlay() {
+            state.running = !state.running;
+            const btn = document.getElementById('btnPlay');
+            btn.innerHTML = state.running ? '⏸ Pause' : '▶ Resume';
+            btn.className = state.running ? 'primary' : 'active';
+        }
+
+        function stepSim() {
+            state.running = false;
+            document.getElementById('btnPlay').innerHTML = '▶ Resume';
+            document.getElementById('btnPlay').className = 'active';
+            step();
+            draw();
+        }
+
+        // Sliders
+        document.getElementById('speedSlider').addEventListener('input', (e) => {
+            state.speed = parseInt(e.target.value);
+            document.getElementById('speedVal').textContent = state.speed + 'x';
+        });
+
+        document.getElementById('epsilonSlider').addEventListener('input', (e) => {
+            params.epsilon = parseInt(e.target.value) / 100;
+            document.getElementById('epsilonVal').textContent = Math.round(params.epsilon * 100) + '%';
+        });
+
+        document.getElementById('alphaSlider').addEventListener('input', (e) => {
+            params.alpha = parseInt(e.target.value) / 100;
+            document.getElementById('alphaVal').textContent = params.alpha.toFixed(2);
+        });
+
+        document.getElementById('gammaSlider').addEventListener('input', (e) => {
+            params.gamma = parseInt(e.target.value) / 100;
+            document.getElementById('gammaVal').textContent = params.gamma.toFixed(2);
+        });
+
+        document.getElementById('planetCountSlider').addEventListener('input', (e) => {
+            params.planetCount = parseInt(e.target.value);
+            document.getElementById('planetCountVal').textContent = params.planetCount;
+        });
+
+        document.getElementById('gravitySlider').addEventListener('input', (e) => {
+            params.gravityMult = parseInt(e.target.value) / 10;
+            document.getElementById('gravityVal').textContent = params.gravityMult.toFixed(1) + 'x';
+        });
+
+        document.getElementById('turboToggle').addEventListener('change', (e) => {
+            state.turbo = e.target.checked;
+        });
+
+        document.getElementById('decayToggle').addEventListener('change', (e) => {
+            params.decay = e.target.checked;
+        });
+
+        // Keyboard
+        document.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT') return;
+
+            switch (e.key.toLowerCase()) {
+                case ' ':
+                    e.preventDefault();
+                    togglePlay();
+                    break;
+                case 'r':
+                    resetEpisode();
+                    break;
+                case 't':
+                    document.getElementById('turboToggle').checked = !state.turbo;
+                    state.turbo = !state.turbo;
+                    break;
+                case 'arrowup':
+                    e.preventDefault();
+                    state.manualControl = true;
+                    state.lastAction = 0;
+                    break;
+                case 'arrowright':
+                    e.preventDefault();
+                    state.manualControl = true;
+                    state.lastAction = 1;
+                    break;
+                case 'arrowdown':
+                    e.preventDefault();
+                    state.manualControl = true;
+                    state.lastAction = 2;
+                    break;
+                case 'arrowleft':
+                    e.preventDefault();
+                    state.manualControl = true;
+                    state.lastAction = 3;
+                    break;
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (['arrowup', 'arrowright', 'arrowdown', 'arrowleft'].includes(e.key.toLowerCase())) {
+                state.manualControl = false;
+                state.lastAction = 4;
+            }
+        });
+
+        // Initialize
+        init();
+    </script>
+</body>
+</html>
